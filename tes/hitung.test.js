@@ -1,0 +1,74 @@
+process.env.TZ = 'Asia/Jakarta';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as h from '../hitung.js';
+import {contoh} from './contoh.js';
+const sama = assert.deepEqual;
+
+test('angka PRD bagian 5', () => {
+  const d = contoh(), t = d.transaksi, r = h.ringkasan(t, '2026-12'), {isi, ...total} = h.trading(t);
+  sama(['bca', 'tunai', 'ocbc'].map(i => h.saldo(t, i)), [2650000, 450000, 9570000]);
+  sama(['a1', 'a2'].map(i => h.saldoKartu(d, i)), [3100000, 9570000]);
+  sama([r.masuk, r.keluar], [1000000, 200000]);
+  sama(r.kategori, [{nama: 'Makan', rp: 150000, persen: 75}, {nama: 'Transport', rp: 50000, persen: 25}]);
+  sama(total, {deposit: 1700000, payout: 5070000, selisih: 3370000, usdDeposit: 100, usdPayout: 300});
+});
+test('saringan dompet', () => {
+  const r = h.ringkasan(contoh().transaksi, '2026-12', 'tunai');
+  sama([r.isi.length, r.masuk, r.keluar, r.kategori.map(k => k.nama)], [1, 0, 50000, ['Transport']]);
+});
+test('"Jangan ubah saldo" cuma masuk total trading', () => {
+  const t = [...contoh().transaksi, {...contoh().transaksi[8], id: 'x', ke: null, rp: 500000}];
+  sama([h.trading(t).payout, h.saldo(t, 'ocbc'), h.ringkasan(t, '2026-12').isi.length], [5570000, 9570000, 6]);
+});
+test('terbaru di atas', () => {
+  sama(h.urut(contoh().transaksi).slice(0, 3).map(x => x.jenis), ['payout', 'deposit', 'pindah']);
+  // Postgres ngebuang nol di belakang detik, jadi panjang jamnya beda-beda
+  const jam = ['00+00:00', '00.5+00:00', '00.51+00:00'].map(d => ({tgl: '2026-12-23', dibuat: '2026-12-23T03:00:' + d}));
+  sama(h.urut(jam), jam.toReversed());
+});
+test('tanggal', () => {
+  sama(h.hariIni(new Date(2026, 11, 23, 0, 30)), '2026-12-23');
+  sama([h.geserBulan('2026-12', 1), h.geserBulan('2027-01', -1)], ['2027-01', '2026-12']);
+});
+test('nominal ketikan dan tempelan', () => {
+  for (const [teks, n] of [['25000', 25000], ['1.65', 165], ['1.650.000,00', 1650000], ['Rp 1,650,000.00', 1650000], ['IDR 150000.00', 150000],
+    ['1,650,000', 1650000], ['1.650.000,00 ', 1650000], ['Rp1.650.000,-', 1650000], ['', 0], ['1234567890123', 123456789012]]) sama(h.bacaRupiah(teks), n, teks);
+  for (const [teks, n] of [['100', 100], ['100,5', 100.5], ['1.250,75', 1250.75], ['1,250.75', 1250.75], ['1,099', 1099], ['54.9', 54.9], ['', 0], ['abc', 0]])
+    sama(h.bacaDolar(teks), n, teks);
+});
+test('tulisan uang', () => sama([h.rupiah(25000), h.rupiah(-50000), h.rupiah(5070000, true), h.rupiah(0, true), h.dolar(100.5)],
+  ['Rp25.000', '−Rp50.000', '+Rp5.070.000', 'Rp0', '$100,5']));
+test('dompet', () => {
+  const d = contoh();
+  sama([h.namaKembar(d, 'a2', 'ocbc'), h.namaKembar(d, 'a1', 'ocbc'), h.namaKembar(d, 'a2', 'OCBC', 'ocbc')], [true, false, false]);
+  sama([h.dompetAwal(d, 'ocbc'), h.dompetAwal(d, 'udah-hilang'), h.dompetAwal({...d, dompet: []}, 'bca')], ['ocbc', 'bca', null]);
+});
+test('cek isian', () => {
+  const x = {jenis: 'keluar', rp: 25000, dari: 'bca', ke: null, kategori: 'Makan', tgl: '2026-12-23'};
+  const teks = ubah => h.cekIsian({...x, ...ubah}, '2026-12-23')?.teks ?? null;
+  sama([{}, {rp: 0}, {dari: null}, {kategori: null}, {tgl: '2026-12-24'}, {tgl: ''}, {jenis: 'pindah', kategori: null}, {jenis: 'deposit', dari: null, kategori: null}].map(teks),
+    [null, 'Isi nominalnya dulu.', 'Pilih dompetnya dulu.', 'Pilih kategorinya dulu.', 'Tanggalnya paling lambat hari ini.', 'Tanggalnya paling lambat hari ini.',
+      'Butuh dua dompet buat pindah saldo.', null]);
+});
+test('arti galat', () => {
+  for (const [status, kode, pesan, teks] of [
+    [0, '', 'TypeError: Failed to fetch', 'Gak nyambung ke server. Cek internetnya, terus coba lagi.'],
+    [540, '', '', 'Database-nya lagi dijeda karena lama gak dipakai. Nyalain lagi lewat dashboard Supabase.'],
+    [400, 'invalid_credentials', '', 'Email atau password salah.'],
+    [429, '', '', 'Kebanyakan nyoba. Tunggu sebentar, terus coba lagi.'],
+    [401, 'PGRST303', '', 'Sesinya udah habis. Keluar lewat Profil, terus masuk lagi.'],
+    [409, '23505', '"dompet_nama_aktif"', 'Nama itu udah ada di kartu ini. Pakai nama lain.'],
+    [400, 'P0001', 'DOMPET_DIHAPUS', 'Dompetnya udah dihapus dari HP lain.'],
+    [400, 'P0001', 'SALDO_BELUM_NOL', 'Dompet itu masih ada saldonya, jadi belum bisa dihapus.'],
+    [500, 'XX000', '', 'Gagal, kode XX000. Coba lagi sebentar lagi.'],
+  ]) sama(h.artiGalat({status, kode, pesan}), teks);
+});
+test('salinan data', () => {
+  const d = contoh(); d.transaksi[3].catatan = '=1+1, "promo"'; d.dompet[1].dihapus = '2026-12-23T03:00:00Z';
+  const baris = h.csv(d).split('\r\n');
+  sama(baris.length, 10);
+  sama(baris[0], '\uFEFFTanggal,Jenis,Nominal,Dari dompet,Ke dompet,Kategori,Catatan,Dolar,Prop firm,Dicatat oleh,Dicatat pada');
+  assert.ok(baris.includes(`2026-12-01,Pengeluaran,150000,BCA (Satu),,Makan,"'=1+1, ""promo""",,,Satu,2026-12-01T03:03:00Z`));
+  assert.ok(baris.includes('2026-12-01,Pengeluaran,50000,"Tunai (Satu, dihapus)",,Transport,,,,Dua,2026-12-01T03:04:00Z'));
+});

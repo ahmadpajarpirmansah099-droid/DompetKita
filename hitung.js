@@ -1,0 +1,97 @@
+// Hitungan, tanggal, angka, cek isian, dan salinan data. Gak nyentuh layar, internet, atau simpanan HP.
+//
+// Data      = {saya, anggota: [{id, nama, warna: 'biru' | 'emas'}], dompet: [{id, pemilik, nama, dihapus}], transaksi: [Transaksi]}
+// Transaksi = {id, jenis, rp, dari, ke, kategori, tgl: 'YYYY-MM-DD', catatan, usd, firma, oleh, dibuat}
+// kosong    = null buat dari, ke, kategori, usd, dihapus. '' buat catatan dan firma
+
+export const KATEGORI = ['Makan', 'Belanja', 'Tagihan', 'Transport', 'Rumah', 'Kesehatan', 'Hiburan', 'Lainnya'];
+export const NAMA_JENIS = {masuk: 'Pemasukan', keluar: 'Pengeluaran', pindah: 'Pindah', koreksi: 'Koreksi', deposit: 'Deposit', payout: 'Payout'};
+// tiap bagian form dipakai jenis apa aja
+export const BAGIAN = {dari: ['keluar', 'pindah', 'deposit'], ke: ['masuk', 'pindah', 'payout'], kategori: ['keluar'], trading: ['deposit', 'payout']};
+
+const duaAngka = n => String(n).padStart(2, '0');
+const jumlah = (transaksi, jenis, kolom = 'rp') => transaksi.reduce((s, x) => s + (x.jenis === jenis ? x[kolom] || 0 : 0), 0);
+
+// ---------- tanggal ----------
+export const hariIni = (jam = new Date()) => `${jam.getFullYear()}-${duaAngka(jam.getMonth() + 1)}-${duaAngka(jam.getDate())}`;
+export function geserBulan(bulan, n) {
+  const [tahun, bln] = bulan.split('-'), total = tahun * 12 + (bln - 1) + n;
+  return `${Math.floor(total / 12)}-${duaAngka(total % 12 + 1)}`;
+}
+
+// ---------- dompet ----------
+export const saldo = (transaksi, idDompet) => transaksi.reduce((s, x) => s + (x.ke === idDompet ? x.rp : 0) - (x.dari === idDompet ? x.rp : 0), 0);
+export const dompetAktif = (data, idAnggota = '') => data.dompet.filter(d => !d.dihapus && (!idAnggota || d.pemilik === idAnggota));
+export const saldoKartu = (data, idAnggota) => dompetAktif(data, idAnggota).reduce((s, d) => s + saldo(data.transaksi, d.id), 0);
+export const namaKembar = (data, idAnggota, nama, kecuali = '') =>
+  dompetAktif(data, idAnggota).some(d => d.id !== kecuali && d.nama.toLowerCase() === nama.toLowerCase());
+export function dompetAwal(data, terakhir) {
+  const aktif = dompetAktif(data);
+  return (aktif.find(d => d.id === terakhir) || aktif.find(d => d.pemilik === data.saya) || aktif[0])?.id ?? null;
+}
+
+// ---------- transaksi ----------
+const banding = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+export const urut = transaksi => [...transaksi].sort((a, b) => banding(b.tgl, a.tgl) || banding(b.dibuat, a.dibuat));
+
+export function ringkasan(transaksi, bulan, idDompet = '') {
+  const isi = urut(transaksi.filter(x => (x.dari || x.ke) && x.tgl.startsWith(bulan) && (!idDompet || x.dari === idDompet || x.ke === idDompet)));
+  const keluar = jumlah(isi, 'keluar');
+  const kategori = KATEGORI.map(nama => ({nama, rp: jumlah(isi.filter(x => x.kategori === nama), 'keluar')})).filter(k => k.rp)
+    .map(k => ({...k, persen: k.rp / keluar * 100})).sort((a, b) => b.rp - a.rp);
+  return {isi, masuk: jumlah(isi, 'masuk'), keluar, kategori};
+}
+
+export function trading(transaksi) {
+  const isi = urut(transaksi.filter(x => BAGIAN.trading.includes(x.jenis))), deposit = jumlah(isi, 'deposit'), payout = jumlah(isi, 'payout');
+  return {isi, deposit, payout, selisih: payout - deposit, usdDeposit: jumlah(isi, 'deposit', 'usd'), usdPayout: jumlah(isi, 'payout', 'usd')};
+}
+
+// ---------- angka ----------
+export const angka = n => Math.abs(n).toLocaleString('id-ID');
+export const rupiah = (n, plus = false) => (n < 0 ? '−' : plus && n > 0 ? '+' : '') + 'Rp' + angka(n);
+export const dolar = n => '$' + n.toLocaleString('id-ID');
+
+// Titik selalu dianggap pemisah ribuan, karena isiannya sendiri ditulis pakai titik. Kecuali angkanya jelas gaya Inggris:
+// ada komanya (1,650,000.00), atau ada empat angka lebih yang nyambung di depannya (150000.00).
+export const bacaRupiah = teks => +teks.replace(/\D+$/, '').replace(/,\d{1,2}$/, '').replace(/^(.*,.*|\D*\d{4,})\.\d{1,2}$/, '$1').replace(/\D/g, '').slice(0, 12);
+export function bacaDolar(teks) {
+  const [, utuh, sen = 0] = teks.replace(/[^\d.,]/g, '').match(/^(.*?)(?:[.,](\d{1,2}))?$/);
+  return +`${utuh.replace(/\D/g, '').slice(0, 10) || 0}.${sen}`;
+}
+
+// ---------- pesan ----------
+// null kalau udah lengkap. isian = nama kolom yang perlu difokusin
+export function cekIsian(x, hariIni) {
+  const butuhDompet = ['masuk', 'keluar', 'pindah'].includes(x.jenis) ? ['dari', 'ke'].filter(n => BAGIAN[n].includes(x.jenis)) : [];
+  if (!x.rp) return {teks: 'Isi nominalnya dulu.', isian: 'rp'};
+  if (butuhDompet.some(n => !x[n])) return {teks: x.jenis === 'pindah' ? 'Butuh dua dompet buat pindah saldo.' : 'Pilih dompetnya dulu.'};
+  if (x.jenis === 'keluar' && !x.kategori) return {teks: 'Pilih kategorinya dulu.', isian: 'kategori'};
+  if (!x.tgl || x.tgl > hariIni) return {teks: 'Tanggalnya paling lambat hari ini.', isian: 'tgl'};
+  return null;
+}
+
+export function artiGalat({status, kode, pesan}) {
+  if (status === 0) return 'Gak nyambung ke server. Cek internetnya, terus coba lagi.';
+  if (status === 540) return 'Database-nya lagi dijeda karena lama gak dipakai. Nyalain lagi lewat dashboard Supabase.';
+  if (status === 429) return 'Kebanyakan nyoba. Tunggu sebentar, terus coba lagi.';
+  if (status === 401) return 'Sesinya udah habis. Keluar lewat Profil, terus masuk lagi.';
+  if (kode === 'invalid_credentials') return 'Email atau password salah.';
+  if (kode === '23505') return 'Nama itu udah ada di kartu ini. Pakai nama lain.';
+  if (/DOMPET_DIHAPUS/.test(pesan)) return 'Dompetnya udah dihapus dari HP lain.';
+  if (/SALDO_BELUM_NOL/.test(pesan)) return 'Dompet itu masih ada saldonya, jadi belum bisa dihapus.';
+  return `Gagal, kode ${kode || status}. Coba lagi sebentar lagi.`;
+}
+
+// ---------- salinan data ----------
+export function csv(data) {
+  const orang = id => data.anggota.find(a => a.id === id)?.nama ?? '';
+  const dompet = id => { const d = data.dompet.find(y => y.id === id); return d ? `${d.nama} (${orang(d.pemilik)}${d.dihapus ? ', dihapus' : ''})` : ''; };
+  const sel = v => {
+    const teks = String(v ?? '').replace(/^[=+\-@]/, "'$&");  // tanpa ini Google Sheets nganggap catatannya rumus
+    return /[",\r\n]/.test(teks) ? `"${teks.replaceAll('"', '""')}"` : teks;
+  };
+  const baris = urut(data.transaksi).map(x => [x.tgl, NAMA_JENIS[x.jenis], x.rp, dompet(x.dari), dompet(x.ke), x.kategori, x.catatan, x.usd, x.firma, orang(x.oleh), x.dibuat]);
+  return '\uFEFF' + [['Tanggal', 'Jenis', 'Nominal', 'Dari dompet', 'Ke dompet', 'Kategori', 'Catatan', 'Dolar', 'Prop firm', 'Dicatat oleh', 'Dicatat pada'], ...baris]
+    .map(b => b.map(sel).join(',')).join('\r\n');
+}

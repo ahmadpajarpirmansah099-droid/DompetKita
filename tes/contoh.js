@@ -1,0 +1,26 @@
+// Data contoh, angkanya sama dengan contoh hitungan di PRD. Namanya sengaja bukan nama asli.
+const DOMPET = [['bca', 'a1', 'BCA'], ['tunai', 'a1', 'Tunai'], ['ocbc', 'a2', 'OCBC']];
+const TRANSAKSI = [
+  // tgl, jenis, rp, dari, ke, oleh, lainnya
+  ['2026-11-30', 'koreksi', 5000000, null, 'bca', 'a1', {catatan: 'Saldo awal'}],
+  ['2026-11-30', 'koreksi', 500000, null, 'tunai', 'a1', {catatan: 'Saldo awal'}],
+  ['2026-11-30', 'koreksi', 3000000, null, 'ocbc', 'a2', {catatan: 'Saldo awal'}],
+  ['2026-12-01', 'keluar', 150000, 'bca', null, 'a1', {kategori: 'Makan'}],
+  ['2026-12-01', 'keluar', 50000, 'tunai', null, 'a2', {kategori: 'Transport'}],
+  ['2026-12-02', 'masuk', 1000000, null, 'ocbc', 'a2'],
+  ['2026-12-02', 'pindah', 500000, 'bca', 'ocbc', 'a1'],
+  ['2026-12-02', 'deposit', 1700000, 'bca', null, 'a1', {usd: 100}],
+  ['2026-12-20', 'payout', 5070000, null, 'ocbc', 'a1', {usd: 300}],
+];
+
+const sampai = jumlah => ({
+  saya: 'a1',
+  anggota: [{id: 'a1', nama: 'Satu', warna: 'biru'}, {id: 'a2', nama: 'Dua', warna: 'emas'}],
+  dompet: DOMPET.map(([id, pemilik, nama]) => ({id, pemilik, nama, dihapus: null})),
+  transaksi: TRANSAKSI.slice(0, jumlah).map(([tgl, jenis, rp, dari, ke, oleh, lainnya], i) =>
+    ({id: 't' + i, tgl, jenis, rp, dari, ke, oleh, kategori: null, catatan: '', usd: null, firma: '', dibuat: `${tgl}T03:0${i}:00Z`, ...lainnya})),
+});
+
+export const contoh = () => sampai(9);
+export const awal = () => sampai(3);            // baru tiga saldo awal
+export const sebelumTrading = () => sampai(7);  // tanpa deposit dan payout
