@@ -1,19 +1,35 @@
 // Keadaan aplikasi, sentuhan, dan urutan kerjanya
 import * as db from './data.js';
-import {hariIni} from './hitung.js';
+import {angka, bacaRupiah, hariIni, namaKembar, saldo} from './hitung.js';
 import {GAMBAR} from './ikon.js';
-import {halaman, isiAwas, layarGagal, layarMasuk, layarMemuat, menu} from './tampilan.js';
+import {bentuk, halaman, isiAwas, layarGagal, layarMasuk, layarMemuat, lebarAngka, lembar, menu} from './tampilan.js';
 
 const $ = sel => document.querySelector(sel);
-const k = {layar: 'beranda', bulan: '', saring: '', tutupMata: false, terakhir: '', hariIni: '', data: null};
+const k = {layar: 'beranda', bulan: '', saring: '', tutupMata: localStorage.getItem('dompetkita-mata') === '1', terakhir: '', hariIni: '', data: null};
+const dompet = id => k.data.dompet.find(d => d.id === id);
 
+// ---------- halaman ----------
+// isinya cuma diganti kalau beda, biar geseran dan fokusnya gak ilang tiap data disegarin
+const tulis = (el, html) => { if (el.isiTerakhir !== html) el.innerHTML = el.isiTerakhir = html; };
+const angkaLama = {};
 function gambar() {
   k.hariIni = hariIni();
-  $('#isi').innerHTML = halaman[k.layar](k);
-  $('#menu').innerHTML = menu(k); $('#menu').hidden = false;
+  tulis($('#isi'), halaman[k.layar](k));
+  tulis($('#menu'), menu(k)); $('#menu').hidden = false;
+  // saldo yang berubah jalan dari angka lama ke angka baru
+  document.querySelectorAll('[data-hitung]').forEach(el => {
+    const kunci = el.dataset.hitung, ke = +el.dataset.nilai, dari = angkaLama[kunci] ?? ke, mulai = performance.now() + 160;
+    angkaLama[kunci] = ke;
+    if (dari === ke || k.tutupMata || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+    requestAnimationFrame(function langkah(t) {
+      const p = Math.min(1, Math.max(0, (t - mulai) / 600));
+      el.innerHTML = bentuk(Math.round(dari + (ke - dari) * (1 - (1 - p) ** 3)), el.dataset);
+      if (p < 1) requestAnimationFrame(langkah);
+    });
+  });
 }
 // halaman tanpa menu: memuat, masuk, gagal
-function gambarSampul(html) { $('#menu').hidden = true; $('#isi').innerHTML = html; }
+function gambarSampul(html) { $('#menu').hidden = true; tulis($('#isi'), html); }
 
 let jamPesan;
 function pesan(teks) {
@@ -21,16 +37,61 @@ function pesan(teks) {
   clearTimeout(jamPesan); jamPesan = setTimeout(() => $('#pesan').classList.remove('muncul'), 2600);
 }
 
-// ---------- buka aplikasi ----------
-async function bukaData() {
-  const data = await db.muat();
+// ---------- lembar ----------
+let kartu = null;           // popup kartu yang lagi kebuka: {pemilik, atur}
+let mungkinMasuk = false;   // terakhir nyimpan gagal, tapi bisa aja catatannya sebenarnya udah sampai ke server
+const naik = () => $('#hp').classList.contains('naik');
+const kebuka = el => el.isConnected && (naik() || !el.closest('#lembar'));
+
+function bukaLembar(html) {
+  const l = $('#lembar');
+  kartu = null;
+  l.innerHTML = html; l.inert = false; $('#isi').inert = $('#menu').inert = true; $('#hp').classList.add('naik');
+  // nomor uniknya dibikin waktu form dibuka, jadi Simpan yang diulang nimpa catatan yang sama, bukan nambah
+  const f = l.querySelector('form');
+  if (f && !f.dataset.id) Object.assign(f.dataset, {id: crypto.randomUUID(), baru: 1});
+  (l.querySelector('[data-fokus]') || l).focus({preventScroll: true});
+  cekUlang();
+}
+function tutupLembar() {
+  $('#hp').classList.remove('naik'); $('#lembar').inert = true;
+  // ditahan sebentar biar ketukan kedua di Simpan gak nyasar ke tombol Catat di bawahnya
+  setTimeout(() => {
+    if (naik()) return;
+    $('#isi').inert = $('#menu').inert = false; $('#isi').focus({preventScroll: true});
+  }, 300);
+  cekUlang();
+}
+function cekUlang() { if (mungkinMasuk) { mungkinMasuk = false; segarkanData(); } }
+// digeser di dalam lembarnya aja. scrollIntoView ikut ngegeser yang di luarnya, soalnya lembarnya masih jalan naik
+function geserKe(el) {
+  if (!el) return;
+  const kotak = $('#lembar .badan'), a = kotak.getBoundingClientRect(), b = el.getBoundingClientRect();
+  kotak.scrollTop += Math.min(0, b.top - a.top) || Math.max(0, b.bottom - a.bottom);
+}
+function bukaKartu(pemilik, atur = '') {
+  const geser = naik() && kartu?.pemilik === pemilik ? $('#lembar .badan').scrollTop : 0;
+  bukaLembar(lembar.kartu(k, pemilik, atur)); kartu = {pemilik, atur};
+  $('#lembar .badan').scrollTop = geser; geserKe($('#lembar .atur'));
+}
+
+// ---------- data ----------
+let diminta = 0, terpasang = 0;
+async function ambilData() {
+  const ini = ++diminta, data = await db.muat();
   if (!data.saya) throw Object.assign(new Error('Akun ini gak punya akses ke DompetKita.'), {status: 403});
-  k.data = data; gambar();
+  if (ini < terpasang) return;  // balasan yang telat gak boleh nimpa yang lebih baru
+  terpasang = ini; k.data = data; gambar();
+  if (kartu && naik()) bukaKartu(kartu.pemilik, kartu.atur);  // form yang lagi diisi gak disentuh
+}
+// true kalau data barunya keambil. Kalau gagal, data lama tetap tampil
+async function segarkanData(gagal) {
+  try { await ambilData(); return true; } catch (e) { pesan(gagal ?? (e.status === 0 ? 'Gak nyambung. Ini data terakhir.' : e.message)); return false; }
 }
 async function mulai() {
   gambarSampul(layarMemuat());
   try {
-    if (await db.sudahMasuk()) await bukaData(); else gambarSampul(layarMasuk());
+    if (await db.sudahMasuk()) await ambilData(); else gambarSampul(layarMasuk());
   } catch (e) {
     if (e.status === 401 || e.status === 403) {
       await db.keluar();
@@ -51,8 +112,27 @@ async function tunggui(f, tulisan, kerja) {
   const tombol = f.querySelector('.utama, .bahaya'), asli = tombol.textContent;
   awas(f, ''); tombol.disabled = true; tombol.textContent = tulisan;
   try { await kerja(); return true; } catch (e) {
-    tombol.disabled = false; tombol.textContent = asli; awas(f, e.message); return false;
+    tombol.disabled = false; tombol.textContent = asli;
+    if (kebuka(f)) awas(f, e.message); else pesan(e.message);  // lembarnya bisa keburu ditutup waktu nunggu
+    return false;
   }
+}
+// pemilik diisi = balik ke popup kartunya, kosong = lembarnya ditutup
+async function simpan(f, kerja, teks, pemilik, tulisan = 'Menyimpan…') {
+  mungkinMasuk = false;
+  if (!await tunggui(f, tulisan, kerja)) { mungkinMasuk = true; if (!kebuka(f)) cekUlang(); return; }
+  if (!pemilik && kebuka(f)) tutupLembar();
+  const segar = await segarkanData('Udah kesimpan, tapi data barunya belum keambil.');
+  if (pemilik && kebuka(f)) bukaKartu(pemilik);
+  if (segar) pesan(teks);
+}
+
+// kosong kalau namanya belum bisa dipakai, pesannya udah ditampilin
+function bacaNama(f, pemilik) {
+  const nama = f.nama.value.trim();
+  if (!nama) return awas(f, 'Isi nama dompetnya dulu.', 'nama');
+  if (namaKembar(k.data, pemilik, nama, f.dataset.id)) return awas(f, `${nama} udah ada di Dompet ${k.data.anggota.find(a => a.id === pemilik).nama}. Pakai nama lain.`, 'nama');
+  return nama;
 }
 
 const kirim = {
@@ -61,8 +141,22 @@ const kirim = {
     if (!email || !password) return awas(f, 'Isi email dan password-nya dulu.', email ? 'password' : 'email');
     return tunggui(f, 'Sebentar…', async () => {
       await db.masuk(email, password);
-      try { await bukaData(); } catch (e) { if (e.status === 403) await db.keluar(); throw e; }
+      try { await ambilData(); } catch (e) { if (e.status === 403) await db.keluar(); throw e; }
     });
+  },
+  tambah(f) {
+    const {id, pemilik} = f.dataset, nama = bacaNama(f, pemilik);
+    if (nama) return simpan(f, () => db.tambahDompet({id, pemilik, nama, saldoAwal: bacaRupiah(f.rp.value), tgl: hariIni()}), `${nama} ditambahkan`, pemilik);
+  },
+  nama(f) {
+    const {id, pemilik} = dompet(f.dataset.id), nama = bacaNama(f, pemilik);
+    if (nama) return simpan(f, () => db.ubahNama(id, nama), 'Nama dompet disimpan', pemilik);
+  },
+  koreksi(f) {
+    const {id, pemilik} = dompet(f.dataset.id), nilai = bacaRupiah(f.rp.value);
+    if (!f.rp.value) return awas(f, 'Isi saldo yang sebenarnya dulu. Kalau kosong, tulis 0.', 'rp');
+    if (nilai === saldo(k.data.transaksi, id)) return awas(f, 'Saldonya udah sama, gak ada yang perlu dikoreksi.', 'rp');
+    return simpan(f, () => db.koreksiSaldo(id, nilai, hariIni()), 'Koreksi disimpan', pemilik);
   },
 };
 
@@ -73,11 +167,28 @@ const aksi = {
     try { await fetch('.', {method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(8000)}); location.reload(); }
     catch { tombol.disabled = false; pesan('Masih gak nyambung'); }
   },
+  mata() { k.tutupMata = !k.tutupMata; localStorage.setItem('dompetkita-mata', k.tutupMata ? '1' : ''); gambar(); },
+  tutup: tutupLembar,
+
+  kartu({pemilik}) { bukaKartu(pemilik); },
+  atur({id}, tombol) { bukaKartu(dompet(id).pemilik, tombol.getAttribute('aria-expanded') === 'true' ? '' : id); },
+  tambah({pemilik}) { bukaLembar(lembar.tambah(k, pemilik)); },
+  nama({id}) { bukaLembar(lembar.nama(k, id)); },
+  koreksi({id, nilai}) { bukaLembar(lembar.koreksi(k, id, nilai)); },
+  hapusDompet({id}) { bukaLembar(lembar.hapusDompet(k, id)); },
+  hapusDompetYa({id}) { const d = dompet(id); simpan($('#lembar .kaki'), () => db.hapusDompet(id), `${d.nama} dihapus`, d.pemilik, 'Menghapus…'); },
 };
 
 // ---------- sentuhan ----------
 $('#hp').addEventListener('click', e => { const el = e.target.closest('[data-aksi]'); if (el) aksi[el.dataset.aksi]?.(el.dataset, el); });
 $('#hp').addEventListener('submit', e => { e.preventDefault(); kirim[e.target.dataset.form](e.target); });
+$('#hp').addEventListener('input', e => {
+  const el = e.target;
+  if (el.matches('[data-uang]')) { el.value = /\d/.test(el.value) ? angka(bacaRupiah(el.value)) : ''; el.parentElement.style.setProperty('--n', lebarAngka(el.value)); }
+  if (el.form) awas(el.form, '');
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && naik()) tutupLembar(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && k.data) segarkanData(); });
 
 $('#gambar').innerHTML = GAMBAR;
 mulai();

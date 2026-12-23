@@ -7,7 +7,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const BAGIAN = [...readFileSync(join(import.meta.dirname, 'alur.js'), 'utf8').matchAll(/^  async (\w+)\(\) \{/gm)].map(m => m[1]);
+// BAGIAN=dompet,catat npm test cuma ngejalanin bagian itu
+const BAGIAN = process.env.BAGIAN?.split(',') ?? [...readFileSync(join(import.meta.dirname, 'alur.js'), 'utf8').matchAll(/^  async (\w+)\(\) \{/gm)].map(m => m[1]);
 
 test('alur di layar 360 x 640', async t => {
   // alamat impornya beda-beda, jadi tiap bagian dapat modul baru dan datanya gak kecampur
