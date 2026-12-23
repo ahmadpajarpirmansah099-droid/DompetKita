@@ -1,5 +1,6 @@
 // Tes alur, jalan di dalam browser (tes/alur.html) lewat server contoh. Dijalanin otomatis sama tes/alur.test.js.
-import {PASSWORD, contoh, masukSebagai} from './contoh.js';
+import {saldo} from '../hitung.js';
+import {PASSWORD, awal, contoh, masukSebagai} from './contoh.js';
 
 // ---------- alat ----------
 const F = document.querySelector('iframe'), hasil = [];
@@ -14,7 +15,10 @@ const teks = x => (elemen(x)?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const atas = sel => q(sel).getBoundingClientRect().top, bawah = sel => q(sel).getBoundingClientRect().bottom;
 const klik = x => { const el = elemen(x); if (!el) throw Error('gak ketemu: ' + x); el.click(); };
 const isi = (nama, nilai) => { const e = q(`#lembar [name=${nama}]`); e.value = nilai; e.dispatchEvent(new w.Event('input', {bubbles: true})); };
+const pilih = (nama, nilai) => klik(`#lembar [name=${nama}][value="${nilai}"]`);
 const simpan = () => klik('#lembar .utama');
+const tutup = () => !q('#hp').classList.contains('naik');
+const baris = isinya => qa('#isi .baris').find(x => teks(x).includes(isinya));
 const sama = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const cek = (nama, lolos) => hasil.push({nama, lolos: !!lolos, info: lolos ? '' : `lembar: ${teks('#lembar').slice(0, 300)}\nisi: ${teks('#isi').slice(0, 400)}`});
 async function tunggu(syarat, batas = 3000) {
@@ -43,6 +47,17 @@ async function buka({akun = null, data = contoh()}) {
   if (!await tunggu(() => q('#masuk') || !q('#menu').hidden)) throw Error('aplikasinya gak kebuka');
 }
 
+// saldo BCA, Tunai, dan OCBC di server
+const S = async () => { const {data} = await server({}); return ['bca', 'tunai', 'ocbc'].map(id => saldo(data.transaksi, id)); };
+// nyatet dari awal sampai lembarnya nutup dan halamannya bisa dipencet lagi
+async function catat(jenis, {rp, usd, firma, tgl, ...pilihan}) {
+  if (['deposit', 'payout'].includes(jenis)) klik(`#isi [data-jenis=${jenis}]`); else { klik('#menu .catat'); pilih('jenis', jenis); }
+  for (const [nama, nilai] of Object.entries({rp, usd, firma, tgl})) if (nilai !== undefined) isi(nama, nilai);
+  for (const [nama, nilai] of Object.entries(pilihan)) pilih(nama, nilai);
+  simpan(); if (!await tunggu(() => tutup() && !q('#isi').inert)) throw Error(jenis + ' gak kesimpan');
+}
+const gagalTapiUtuh = () => /Gak nyambung/.test(teks('#lembar .awas')) && !q('#lembar .utama').disabled;
+
 // ---------- tes ----------
 const tes = {
   async masuk() {
@@ -51,6 +66,7 @@ const tes = {
     cek('password salah', await tunggu(() => teks('#masuk .awas') === 'Email atau password salah.') && q('#masuk [name=email]').value === 'satu@contoh.test');
     masuk('asing@contoh.test', PASSWORD);
     cek('akun lain ditolak', await tunggu(() => teks('#masuk .awas') === 'Akun ini gak punya akses ke DompetKita.') && q('#menu').hidden);
+    q('#masuk [name=password]').focus(); F.style.height = '300px'; cek('keyboard kebuka di halaman masuk, isian password kelihatan', await tunggu(() => bawah('#masuk [name=password]') <= 300 && atas('#masuk [name=password]') >= 0)); F.style.height = '640px';
     masuk('satu@contoh.test', PASSWORD); cek('berhasil masuk', await tunggu(() => !q('#menu').hidden && !q('#masuk')));
     await muatUlang(); cek('cukup sekali per HP', await tunggu(() => !q('#menu').hidden));
   },
@@ -110,6 +126,62 @@ const tes = {
     cek('titik tiga dompet paling bawah, pilihannya kelihatan', bawah('#lembar .atur') <= bawah('#lembar .badan') + 1);
     await buka({akun: 'satu', data: {...contoh(), dompet: [], transaksi: []}}); klik('.uang.biru');
     cek('kartu kosong', teks('#lembar .uang .besar') === 'Rp0' && /Tambah yang pertama/.test(teks('.susun')));
+  },
+
+  async catat() {
+    await buka({akun: 'satu', data: awal()});  // PRD bagian 5
+    await catat('keluar', {rp: '150000', dari: 'bca', kategori: 'Makan'}); cek('langkah 1', sama(await S(), [4850000, 500000, 3000000]));
+    await catat('keluar', {rp: '50000', dari: 'tunai', kategori: 'Transport'}); cek('langkah 2', sama(await S(), [4850000, 450000, 3000000]));
+    await catat('masuk', {rp: '1000000', ke: 'ocbc'}); cek('langkah 3', sama(await S(), [4850000, 450000, 4000000]));
+    await catat('pindah', {rp: '500000', dari: 'bca', ke: 'ocbc'});
+    cek('langkah 4', sama(await S(), [4350000, 450000, 4500000]) && teks('.uang.biru .besar') === 'Rp4.800.000' && teks('.uang.emas .besar') === 'Rp4.500.000');
+
+    await buka({akun: 'satu'}); klik('.cepat [data-jenis=masuk]'); cek('jalan pintas Pemasukan', q('#lembar [name=jenis]:checked').value === 'masuk' && q('[data-bagian=kategori]').hidden);
+    klik('.ubin[data-kategori=Hiburan]'); cek('jalan pintas kategori', q('#lembar [name=kategori]:checked').value === 'Hiburan');
+    klik('.pil-baris [data-jenis=pindah]'); cek('dompet asal gak bisa jadi tujuan', qa('#lembar [name=ke]').find(x => x.value === 'bca').disabled && q('#lembar [name=ke]:checked').value !== 'bca');
+  },
+
+  async isian() {
+    await buka({akun: 'satu'}); klik('#menu .catat'); simpan(); cek('nominal kosong', teks('#lembar .awas') === 'Isi nominalnya dulu.');
+    isi('rp', '1.650.000,00'); cek('tempelan dari m-banking', q('#lembar [name=rp]').value === '1.650.000');
+    const e = q('#lembar [name=rp]'); e.value = '1.50.000'; e.setSelectionRange(2, 2); e.dispatchEvent(new w.Event('input', {bubbles: true}));
+    cek('ngedit di tengah angka, kursor gak loncat', e.value === '150.000' && e.selectionStart === 1);
+    isi('rp', '600000'); pilih('dari', 'tunai'); cek('saldo sesudahnya dan peringatan minus', /Saldo Tunai jadi ?−Rp150\.000/.test(teks('.rincian')) && /minus/.test(teks('#lembar .awas')));
+    isi('rp', '25000'); simpan(); cek('tanpa kategori', teks('#lembar .awas') === 'Pilih kategorinya dulu.');
+    pilih('kategori', 'Makan'); isi('tgl', '2026-12-24'); simpan(); cek('tanggal besok, dan belum ada yang kekirim', teks('#lembar .awas') === 'Tanggalnya paling lambat hari ini.' && (await server({})).kirim === 0);
+
+    isi('tgl', '2026-12-23'); await server({mode: 'putus'}); simpan();
+    cek('gagal nyimpan, isian tetap', await tunggu(gagalTapiUtuh) && q('#lembar [name=rp]').value === '25.000');
+    await server({mode: 'catat-lalu-putus'}); simpan(); await tunggu(gagalTapiUtuh); isi('rp', '30000'); await server({mode: 'normal'}); simpan(); await tunggu(tutup);
+    cek('kesimpan tapi balasannya putus: satu catatan, isi terakhir', sama((await server({})).data.transaksi.slice(9).map(x => x.rp), [30000]));
+    await server({mode: 'lambat'}); klik('#menu .catat'); cek('dompet terakhir dipakai kepilih duluan', q('#lembar [name=dari]:checked').value === 'tunai');
+    isi('rp', '1000'); pilih('kategori', 'Makan'); simpan(); simpan(); await tunggu(tutup); cek('Simpan dua kali cepat', (await server({})).kirim === 1);
+  },
+
+  async ditutup() {
+    await buka({akun: 'satu'}); await server({mode: 'catat-lalu-putus'}); klik('#menu .catat'); isi('rp', '100000'); pilih('kategori', 'Makan'); simpan(); await tunggu(gagalTapiUtuh); await server({mode: 'normal'}); klik('#lembar [data-aksi=tutup]');
+    cek('gagal nyimpan terus ditutup, ternyata udah kesimpan', await tunggu(() => teks('.uang.biru .besar') === 'Rp3.000.000'));
+    await server({mode: 'lambat'}); klik('#menu .catat'); isi('rp', '7000'); pilih('kategori', 'Makan'); simpan(); klik('#lembar [data-aksi=tutup]'); klik('.ubin[data-kategori=Hiburan]'); isi('rp', '1234');
+    cek('ditutup waktu masih nyimpan: tetap kesimpan, form berikutnya gak keganggu', await tunggu(() => teks('.uang.biru .besar') === 'Rp2.993.000') && !tutup() && q('#lembar [name=rp]').value === '1.234');
+
+    const tambahan = contoh(); tambahan.transaksi.push({...tambahan.transaksi[5], id: 'baru', rp: 100000});
+    await buka({akun: 'satu'}); klik('#menu .catat'); isi('rp', '25000'); pilih('kategori', 'Makan'); await server({data: tambahan}); balik();
+    cek('balik dari aplikasi lain, isian tetap', await tunggu(() => teks('#isi .uang.emas .besar') === 'Rp9.670.000') && q('#lembar [name=rp]').value === '25.000' && q('#lembar [name=kategori]:checked').value === 'Makan');
+    q('#lembar [name=rp]').focus(); F.style.height = '340px';
+    cek('keyboard kebuka, nominal dan Simpan kelihatan', await tunggu(() => bawah('#lembar .utama') <= 340 && atas('#lembar .nominal') >= atas('#lembar .badan') - 1 && bawah('#lembar .nominal') <= atas('#lembar .kaki') + 1)); F.style.height = '640px';
+  },
+
+  async ubah() {
+    await buka({akun: 'satu'}); klik(baris('Transport')); isi('rp', '75000'); simpan(); cek('ubah, saldo ikut', await tunggu(() => teks('.uang.biru .besar') === 'Rp3.075.000'));
+    klik(baris('Transport')); klik('[data-aksi=tanyaHapus]'); cek('hapus ditanya dulu', teks('#judul') === 'Hapus Transport?'); klik('#lembar .bahaya'); cek('hapus, saldo ikut', await tunggu(() => teks('.uang.biru .besar') === 'Rp3.150.000'));
+    const tanpa = contoh(); tanpa.transaksi = tanpa.transaksi.filter(x => x.jenis !== 'pindah');
+    await buka({akun: 'satu'}); klik(baris('Pindah saldo')); isi('rp', '1000'); await server({data: tanpa}); simpan();
+    cek('udah dihapus dari HP lain', await tunggu(() => teks('#lembar .awas') === 'Transaksinya udah dihapus dari HP lain.'));
+    await buka({akun: 'satu'}); klik(baris('Pindah saldo')); await server({data: tanpa}); balik(); await tunggu(() => !baris('Pindah saldo')); klik('[data-aksi=tanyaHapus]');
+    cek('mau dihapus, ternyata udah dihapus duluan', tutup() && teks('#pesan') === 'Transaksinya udah dihapus dari HP lain.');
+    await buka({akun: 'satu'}); klik('.uang.biru'); klik('[data-aksi=atur][data-id=tunai]'); klik('[data-aksi=hapusDompet]'); klik('[data-aksi=pindahin]');
+    cek('pindahin sisa saldo', q('#lembar [name=dari]:checked').value === 'tunai' && q('#lembar [name=rp]').value === '450.000');
+    await buka({akun: 'satu', data: awal()}); klik(baris('Saldo awal')); isi('rp', '6000000'); simpan(); cek('ubah saldo awal', await tunggu(() => teks('.uang.emas .besar') === 'Rp6.000.000'));
   },
 };
 

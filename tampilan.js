@@ -1,6 +1,6 @@
 // Ngubah keadaan jadi HTML. Gak nyimpan apa-apa dan gak nyentuh halamannya langsung.
 // k = {layar, bulan, saring, tutupMata, terakhir, hariIni, data}, isi data-nya dijelasin di hitung.js
-import {BAGIAN, KATEGORI, angka, dompetAktif, ringkasan, rupiah, saldo, saldoKartu, trading, urut} from './hitung.js';
+import {BAGIAN, KATEGORI, NAMA_JENIS, angka, dompetAktif, dompetAwal, ringkasan, rupiah, saldo, saldoKartu, trading, urut} from './hitung.js';
 import {LOGO, SAKU, hias, ikon, seni} from './ikon.js';
 
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -95,6 +95,23 @@ const cap = (k, d) => `<span class="cap ${orang(k, d.pemilik).warna}">${d.nama.l
 export const lebarAngka = teks => [...teks].reduce((n, c) => n + (c === '.' ? .42 : 1), 0) || 1;
 const nominal = (nilai, label) => `<label class="nominal" style="--n:${lebarAngka(nilai)}">Rp<input name="rp" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="${label}" data-uang data-fokus value="${nilai}">${ikon('pensil')}</label>`;
 
+// isi satu baris pilihan dompet, dipakai di kotak terpilih dan di daftarnya. null = "Jangan ubah saldo", undefined = belum ada yang dipilih
+export const barisDompet = (k, d, awalan) => d ? `${cap(k, d)}<span class="dua-baris"><b>${esc(d.nama)}</b><small>${awalan} ${esc(orang(k, d.pemilik).nama)}, ${rp(k, saldo(k.data.transaksi, d.id))}</small></span>`
+  : d === null ? '<span class="cap">Rp</span><span class="dua-baris"><b>Jangan ubah saldo</b><small>Buat transaksi lama</small></span>'
+  : `<span class="cap">?</span><span class="dua-baris"><b>Pilih dompet</b><small>${awalan} dompet mana</small></span>`;
+function sumber(k, nama, dipilih, trading) {
+  const pilihan = [...k.data.anggota.flatMap(a => dompetAktif(k.data, a.id)), ...(trading ? [null] : [])];
+  if (!pilihan.length) return '<p>Belum ada dompet. Tambah dulu dari kartu di Beranda.</p>';
+  return `<details class="sumber" data-awalan="${nama === 'dari' ? 'Dari' : 'Ke'}"><summary><span class="terpilih"></span><span class="panah">${ikon('bawah', 'kecil')}</span></summary>
+    <div class="opsi">${pilihan.map(d => `<label>${barisDompet(k, d, 'Dompet')}${ikon('centang')}<input type="radio" name="${nama}" value="${d?.id ?? ''}"${(d?.id ?? null) === dipilih ? ' checked' : ''}></label>`).join('')}</div></details>`;
+}
+
+// x = isi form, nanti = semua transaksi kalau x jadi disimpan
+export const rincian = (k, x, nanti) => !x.rp ? '' : [x.dari, x.ke].filter(Boolean).map(id => {
+  const s = saldo(nanti, id);
+  return `<dt>Saldo ${esc(cari(k, id).nama)} jadi</dt><dd${s < 0 ? ' class="minus"' : ''}>${rp(k, s)}</dd>`;
+}).join('') + (x.usd ? `<dt>Kurs per dolar</dt><dd data-kurs>${rp(k, Math.round(x.rp / x.usd))}</dd>` : '');
+
 export const lembar = {
   kartu(k, idAnggota, atur) {
     const a = orang(k, idAnggota);
@@ -124,5 +141,30 @@ export const lembar = {
       <div class="badan"><p>${sisa ? `Sisa saldonya ${rp(k, sisa)}. Kosongin dulu, baru ${nama} bisa dihapus.` : 'Dompetnya hilang dari daftar. Riwayat transaksinya tetap ada.'}</p></div>
       ${kaki(sisa ? `${sisa > 0 && dompetAktif(k.data).length > 1 ? `<button class="utama" data-aksi="pindahin" data-id="${id}">Pindahin ke dompet lain</button>` : ''}<button class="kedua" data-aksi="koreksi" data-id="${id}" data-nilai="0">Koreksi jadi Rp0</button>`
         : `<button class="bahaya" data-aksi="hapusDompetYa" data-id="${id}">Hapus dompet</button>`)}`;
+  },
+
+  // lama = transaksi yang diubah, awal = isian yang udah kepilih duluan. Bagian yang kosong diisi segarkanForm() di aplikasi.js
+  catat(k, jenis, lama, awal) {
+    const terakhir = dompetAwal(k.data, k.terakhir), trading = BAGIAN.trading.includes(jenis), koreksi = jenis === 'koreksi';
+    const x = lama ?? {dari: terakhir, ke: terakhir, rp: 0, usd: null, kategori: null, firma: '', catatan: '', tgl: k.hariIni, ...awal};
+    return `<form data-form="catat"${lama ? ` data-id="${lama.id}"` : ''} novalidate>${kepala(lama ? 'Ubah transaksi' : trading ? 'Catat trading' : 'Catat transaksi')}
+    <div class="badan">
+      ${koreksi ? '<input type="hidden" name="jenis" value="koreksi">' : `<fieldset class="pilih" aria-label="Jenis">${(trading ? BAGIAN.trading : ['masuk', 'keluar', 'pindah']).map(j => `<label><input type="radio" name="jenis" value="${j}"${j === jenis ? ' checked' : ''}>${NAMA_JENIS[j]}</label>`).join('')}</fieldset>`}
+      <section class="kartu isi-transaksi">
+        ${[['dari', 'Dari dompet'], ['ke', 'Ke dompet']].map(([nama, label]) => koreksi ? `<input type="hidden" name="${nama}" value="${x[nama] ?? ''}">`
+          : `<fieldset data-bagian="${nama}" aria-label="${label}">${sumber(k, nama, x[nama], trading)}</fieldset>`).join('')}
+        ${nominal(x.rp ? angka(x.rp) : '', 'Nominal rupiah')}
+        <div class="dua" data-bagian="trading"><label class="isian">Dolar (opsional)<input name="usd" inputmode="decimal" autocomplete="off" placeholder="100" value="${x.usd ? String(x.usd).replace('.', ',') : ''}"></label>
+          <label class="isian">Prop firm (opsional)<input name="firma" maxlength="30" autocomplete="off" value="${esc(x.firma)}"></label></div>
+        <dl class="rincian"></dl></section>
+      <fieldset class="kartu isi-transaksi" data-bagian="kategori" aria-label="Kategori"><div class="ubin-grid kategori" style="margin:0">${KATEGORI.map(n => `<label class="ubin">${seni(n.toLowerCase())}${n}<input type="radio" name="kategori" value="${n}"${n === x.kategori ? ' checked' : ''}></label>`).join('')}</div></fieldset>
+      <div class="selip"><label>${ikon('pesan')}<input name="catatan" maxlength="60" autocomplete="off" placeholder="Buat apa? (opsional)" aria-label="Catatan" value="${esc(x.catatan)}"></label>
+        <label>${ikon('kalender')}<input type="date" name="tgl" aria-label="Tanggal" max="${k.hariIni}" value="${x.tgl}"></label></div>
+    </div>${kaki(`<button class="utama"></button>${lama ? `<button type="button" class="polos" data-aksi="tanyaHapus" data-id="${lama.id}">Hapus transaksi</button>` : ''}`)}</form>`;
+  },
+  tanyaHapus(k, id) {
+    const x = k.data.transaksi.find(y => y.id === id), nanti = k.data.transaksi.filter(y => y !== x);
+    return `${kepala(`Hapus ${namaTransaksi(x)}?`)}<div class="badan"><p>Transaksi ${rp(k, x.rp)} tanggal ${tgl(x.tgl)} bakal hilang. ${[x.dari, x.ke].filter(Boolean).map(d => `Saldo ${esc(cari(k, d).nama)} jadi ${rp(k, saldo(nanti, d))}.`).join(' ')}</p></div>
+      ${kaki(`<button class="bahaya" data-aksi="hapusYa" data-id="${id}">Hapus transaksi</button><button class="kedua" data-aksi="tutup">Batal</button>`)}`;
   },
 };

@@ -1,12 +1,12 @@
 // Keadaan aplikasi, sentuhan, dan urutan kerjanya
 import * as db from './data.js';
-import {angka, bacaRupiah, hariIni, namaKembar, saldo} from './hitung.js';
+import {BAGIAN, NAMA_JENIS, angka, bacaDolar, bacaRupiah, cekIsian, dompetAktif, hariIni, namaKembar, saldo} from './hitung.js';
 import {GAMBAR} from './ikon.js';
-import {bentuk, halaman, isiAwas, layarGagal, layarMasuk, layarMemuat, lebarAngka, lembar, menu} from './tampilan.js';
+import {barisDompet, bentuk, halaman, isiAwas, layarGagal, layarMasuk, layarMemuat, lebarAngka, lembar, menu, rincian} from './tampilan.js';
 
 const $ = sel => document.querySelector(sel);
-const k = {layar: 'beranda', bulan: '', saring: '', tutupMata: localStorage.getItem('dompetkita-mata') === '1', terakhir: '', hariIni: '', data: null};
-const dompet = id => k.data.dompet.find(d => d.id === id);
+const k = {layar: 'beranda', bulan: '', saring: '', tutupMata: localStorage.getItem('dompetkita-mata') === '1', terakhir: localStorage.getItem('dompetkita-terakhir'), hariIni: '', data: null};
+const dompet = id => k.data.dompet.find(d => d.id === id), transaksi = id => k.data.transaksi.find(x => x.id === id);
 
 // ---------- halaman ----------
 // isinya cuma diganti kalau beda, biar geseran dan fokusnya gak ilang tiap data disegarin
@@ -63,10 +63,11 @@ function tutupLembar() {
   cekUlang();
 }
 function cekUlang() { if (mungkinMasuk) { mungkinMasuk = false; segarkanData(); } }
-// digeser di dalam lembarnya aja. scrollIntoView ikut ngegeser yang di luarnya, soalnya lembarnya masih jalan naik
+// digeser di dalam kotaknya aja. scrollIntoView ikut ngegeser yang di luarnya, soalnya lembarnya masih jalan naik
 function geserKe(el) {
-  if (!el) return;
-  const kotak = $('#lembar .badan'), a = kotak.getBoundingClientRect(), b = el.getBoundingClientRect();
+  const kotak = el?.closest('.badan, #isi');
+  if (!kotak) return;
+  const a = kotak.getBoundingClientRect(), b = el.getBoundingClientRect();
   kotak.scrollTop += Math.min(0, b.top - a.top) || Math.max(0, b.bottom - a.bottom);
 }
 function bukaKartu(pemilik, atur = '') {
@@ -107,12 +108,12 @@ function awas(f, teks, isian) {
   p.hidden = !teks; p.innerHTML = isiAwas(teks);
   if (isian) f.querySelector(`[name=${isian}]`)?.focus();
 }
-// tombolnya mati selama nunggu server, dan hidup lagi kalau gagal
+// tombol dan isiannya mati selama nunggu server, dan hidup lagi kalau gagal
 async function tunggui(f, tulisan, kerja) {
-  const tombol = f.querySelector('.utama, .bahaya'), asli = tombol.textContent;
-  awas(f, ''); tombol.disabled = true; tombol.textContent = tulisan;
+  const tombol = f.querySelector('.utama, .bahaya'), asli = tombol.textContent, isian = f.querySelector('.badan') ?? {};
+  awas(f, ''); isian.inert = tombol.disabled = true; tombol.textContent = tulisan;
   try { await kerja(); return true; } catch (e) {
-    tombol.disabled = false; tombol.textContent = asli;
+    isian.inert = tombol.disabled = false; tombol.textContent = asli;
     if (kebuka(f)) awas(f, e.message); else pesan(e.message);  // lembarnya bisa keburu ditutup waktu nunggu
     return false;
   }
@@ -133,6 +134,41 @@ function bacaNama(f, pemilik) {
   if (!nama) return awas(f, 'Isi nama dompetnya dulu.', 'nama');
   if (namaKembar(k.data, pemilik, nama, f.dataset.id)) return awas(f, `${nama} udah ada di Dompet ${k.data.anggota.find(a => a.id === pemilik).nama}. Pakai nama lain.`, 'nama');
   return nama;
+}
+
+// ---------- form catat ----------
+function bukaCatat(jenis, lama, awal) { bukaLembar(lembar.catat(k, jenis, lama, awal)); segarkanForm($('#lembar form')); }
+function bacaForm(f) {
+  const d = new FormData(f), jenis = d.get('jenis'), trading = BAGIAN.trading.includes(jenis);
+  const ambil = nama => (jenis === 'koreksi' || BAGIAN[nama].includes(jenis)) && d.get(nama) || null;
+  return {id: f.dataset.id, jenis, rp: bacaRupiah(d.get('rp')), dari: ambil('dari'), ke: ambil('ke'), kategori: BAGIAN.kategori.includes(jenis) ? d.get('kategori') : null,
+    tgl: d.get('tgl'), catatan: d.get('catatan').trim(), usd: trading && bacaDolar(d.get('usd')) || null, firma: trading ? d.get('firma').trim() : ''};
+}
+// dipanggil waktu formnya dibuka dan tiap isinya berubah
+function segarkanForm(f) {
+  const jenis = new FormData(f).get('jenis');
+  f.querySelectorAll('[data-bagian]').forEach(el => { el.hidden = !BAGIAN[el.dataset.bagian].includes(jenis); });
+  // Pindah: dompet asal gak bisa jadi tujuan
+  const dari = f.querySelector('[name=dari]:checked')?.value, ke = [...f.querySelectorAll('[name=ke][type=radio]')];
+  ke.forEach(r => { r.disabled = jenis === 'pindah' && r.value === dari; });
+  if (ke.some(r => r.checked && r.disabled)) { const lain = ke.find(r => !r.disabled); if (lain) lain.checked = true; }
+  f.querySelectorAll('.sumber').forEach(s => {
+    const r = s.querySelector(':checked');
+    s.querySelector('.terpilih').innerHTML = barisDompet(k, r ? dompet(r.value) ?? null : undefined, s.dataset.awalan);
+  });
+  const x = bacaForm(f), lama = transaksi(x.id), nanti = [...k.data.transaksi.filter(y => y !== lama), x];
+  f.querySelector('.utama').textContent = !f.dataset.baru ? 'Simpan perubahan' : jenis === 'pindah' ? 'Pindahkan saldo' : `Simpan ${NAMA_JENIS[jenis].toLowerCase()}`;
+  f.querySelector('.rincian').innerHTML = rincian(k, x, nanti);
+  const minus = x.rp && [x.dari, x.ke, lama?.dari, lama?.ke].find(id => id && saldo(nanti, id) < 0);
+  awas(f, minus ? `Saldo ${dompet(minus).nama} bakal minus. Tetap bisa disimpan.` : '');
+}
+// Kursornya dibalikin ke sesudah angka yang sama, biar gak loncat ke ujung waktu ngedit di tengah
+function rapikan(el) {
+  let sisa = el.value.slice(0, el.selectionStart).replace(/\D/g, '').length, i = 0;
+  el.value = /\d/.test(el.value) ? angka(bacaRupiah(el.value)) : '';
+  el.parentElement.style.setProperty('--n', lebarAngka(el.value));
+  while (sisa > 0 && i < el.value.length) if (el.value[i++] !== '.') sisa--;
+  el.setSelectionRange(i, i);
 }
 
 const kirim = {
@@ -158,6 +194,14 @@ const kirim = {
     if (nilai === saldo(k.data.transaksi, id)) return awas(f, 'Saldonya udah sama, gak ada yang perlu dikoreksi.', 'rp');
     return simpan(f, () => db.koreksiSaldo(id, nilai, hariIni()), 'Koreksi disimpan', pemilik);
   },
+  catat(f) {
+    const x = bacaForm(f), kurang = cekIsian(x, hariIni()), baru = !!f.dataset.baru;
+    if (kurang) return awas(f, kurang.teks, kurang.isian);
+    return simpan(f, async () => {
+      await db.simpanTransaksi(x, baru);
+      k.terakhir = x.dari || x.ke || k.terakhir; localStorage.setItem('dompetkita-terakhir', k.terakhir ?? '');
+    }, !baru ? 'Perubahan disimpan' : x.jenis === 'pindah' ? 'Saldo dipindahkan' : `${NAMA_JENIS[x.jenis]} disimpan`);
+  },
 };
 
 const aksi = {
@@ -170,6 +214,15 @@ const aksi = {
   mata() { k.tutupMata = !k.tutupMata; localStorage.setItem('dompetkita-mata', k.tutupMata ? '1' : ''); gambar(); },
   tutup: tutupLembar,
 
+  catat({jenis, kategori}) { bukaCatat(jenis, null, {kategori}); },
+  buka({id}) { const x = transaksi(id); bukaCatat(x.jenis, x); },
+  tanyaHapus({id}) {
+    if (transaksi(id)) return bukaLembar(lembar.tanyaHapus(k, id));
+    tutupLembar(); pesan('Transaksinya udah dihapus dari HP lain.');
+  },
+  hapusYa({id}) { simpan($('#lembar .kaki'), () => db.hapusTransaksi(id), 'Transaksi dihapus', '', 'Menghapus…'); },
+  pindahin({id}) { bukaCatat('pindah', null, {dari: id, ke: dompetAktif(k.data).find(d => d.id !== id).id, rp: saldo(k.data.transaksi, id)}); },
+
   kartu({pemilik}) { bukaKartu(pemilik); },
   atur({id}, tombol) { bukaKartu(dompet(id).pemilik, tombol.getAttribute('aria-expanded') === 'true' ? '' : id); },
   tambah({pemilik}) { bukaLembar(lembar.tambah(k, pemilik)); },
@@ -180,15 +233,29 @@ const aksi = {
 };
 
 // ---------- sentuhan ----------
-$('#hp').addEventListener('click', e => { const el = e.target.closest('[data-aksi]'); if (el) aksi[el.dataset.aksi]?.(el.dataset, el); });
+$('#hp').addEventListener('click', e => {
+  // daftar dompet nutup habis dipilih pakai jari. Lewat keyboard (detail 0) tetap kebuka
+  if (e.detail && e.target.matches('.opsi input')) e.target.closest('details').open = false;
+  const el = e.target.closest('[data-aksi]'); if (el) aksi[el.dataset.aksi]?.(el.dataset, el);
+});
 $('#hp').addEventListener('submit', e => { e.preventDefault(); kirim[e.target.dataset.form](e.target); });
 $('#hp').addEventListener('input', e => {
-  const el = e.target;
-  if (el.matches('[data-uang]')) { el.value = /\d/.test(el.value) ? angka(bacaRupiah(el.value)) : ''; el.parentElement.style.setProperty('--n', lebarAngka(el.value)); }
-  if (el.form) awas(el.form, '');
+  const el = e.target, f = el.form;
+  if (el.matches('[data-uang]')) rapikan(el);
+  if (f?.dataset.form === 'catat') segarkanForm(f); else if (f) awas(f, '');
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && naik()) tutupLembar(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && k.data) segarkanData(); });
+
+// Tinggi aplikasinya ikut bagian layar yang kelihatan, jadi Simpan tetap di atas keyboard HP. Buat iPhone, yang gak kenal
+// interactive-widget dan suka ngegeser halamannya sendiri waktu keyboard-nya kebuka.
+const kaca = window.visualViewport;
+function ukurLayar() {
+  if (kaca.scale > 1.01) return;  // lagi dibesarin pakai dua jari
+  $('#hp').style.setProperty('--tinggi', kaca.height + 'px'); $('#hp').style.translate = `0 ${kaca.offsetTop}px`;
+}
+kaca.addEventListener('scroll', ukurLayar);
+kaca.addEventListener('resize', () => { ukurLayar(); geserKe(document.activeElement?.closest('label')); });
 
 $('#gambar').innerHTML = GAMBAR;
 mulai();
