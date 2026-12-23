@@ -118,6 +118,14 @@ export const halaman = {
       <section class="kartu"><h2 class="tanya">${ikon('riwayat')}Riwayat trading</h2>${isi.map(x => baris(k, x, {judul: NAMA_JENIS[x.jenis] + (x.firma ? ' ' + esc(x.firma) : ''), kanan: x.usd ? `${usd(k, x.usd)}, kurs ${angka(Math.round(x.rp / x.usd))}` : 'rupiah'})).join('')
         || '<p class="kosong">Belum ada deposit atau payout. Catat yang pertama lewat tombol di atas.</p>'}</section></div>`;
   },
+
+  profil(k) {
+    const {nama} = orang(k, k.data.saya);
+    const pilihan = (aksi, gambar, judul, ket) => `<button class="menu-profil" data-aksi="${aksi}">${ikon(gambar)}<span>${judul}<small>${ket}</small></span>${ikon('kanan', 'kecil')}</button>`;
+    return `<header class="atas"><h1>Profil</h1></header>
+    <div class="lantai"><section class="kartu akun"><span class="muka">${huruf(nama)}</span>${esc(nama)}<small>Akun yang lagi masuk di HP ini</small></section>
+      <section class="kartu">${pilihan('unduh', 'unduh', 'Unduh salinan data', 'Satu berkas CSV, bisa dibuka di Google Sheets')}${pilihan('tanyaKeluar', 'akhiri', 'Keluar', 'Perlu password lagi buat masuk')}</section></div>`;
+  },
 };
 
 // ---------- lembar ----------
@@ -209,4 +217,6 @@ export const lembar = {
     return `${kepala(`Hapus ${namaTransaksi(x)}?`)}<div class="badan"><p>Transaksi ${rp(k, x.rp)} tanggal ${tgl(x.tgl)} bakal hilang. ${[x.dari, x.ke].filter(Boolean).map(d => `Saldo ${esc(cari(k, d).nama)} jadi ${rp(k, saldo(nanti, d))}.`).join(' ')}</p></div>
       ${kaki(`<button class="bahaya" data-aksi="hapusYa" data-id="${id}">Hapus transaksi</button><button class="kedua" data-aksi="tutup">Batal</button>`)}`;
   },
+  tanyaKeluar: () => `${kepala('Keluar dari DompetKita?')}<div class="badan"><p>Catatannya tetap aman. Buat masuk lagi di HP ini perlu email dan password.</p></div>
+    ${kaki('<button class="bahaya" data-aksi="keluar">Keluar</button><button class="kedua" data-aksi="tutup">Batal</button>')}`,
 };

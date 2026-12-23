@@ -1,6 +1,6 @@
 // Keadaan aplikasi, sentuhan, dan urutan kerjanya
 import * as db from './data.js';
-import {BAGIAN, NAMA_JENIS, angka, bacaDolar, bacaRupiah, cekIsian, dompetAktif, geserBulan, hariIni, namaKembar, saldo} from './hitung.js';
+import {BAGIAN, NAMA_JENIS, angka, bacaDolar, bacaRupiah, cekIsian, csv, dompetAktif, geserBulan, hariIni, namaKembar, saldo} from './hitung.js';
 import {GAMBAR} from './ikon.js';
 import {barisDompet, bentuk, halaman, isiAwas, layarGagal, layarMasuk, layarMemuat, lebarAngka, lembar, menu, rincian} from './tampilan.js';
 
@@ -17,21 +17,38 @@ function gambar() {
   const geser = $('.saring')?.scrollLeft;
   tulis($('#isi'), halaman[k.layar](k));
   if (geser && $('.saring')) $('.saring').scrollLeft = geser;
-  tulis($('#menu'), menu(k)); $('#menu').hidden = false;
+  tulis($('#menu'), menu(k)); $('#menu').hidden = false; luarHalaman();
   // saldo yang berubah jalan dari angka lama ke angka baru
   document.querySelectorAll('[data-hitung]').forEach(el => {
     const kunci = el.dataset.hitung, ke = +el.dataset.nilai, dari = angkaLama[kunci] ?? ke, mulai = performance.now() + 160;
     angkaLama[kunci] = ke;
     if (dari === ke || k.tutupMata || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
-    requestAnimationFrame(function langkah(t) {
+    requestAnimationFrame(function jalan(t) {
       const p = Math.min(1, Math.max(0, (t - mulai) / 600));
       el.innerHTML = bentuk(Math.round(dari + (ke - dari) * (1 - (1 - p) ** 3)), el.dataset);
-      if (p < 1) requestAnimationFrame(langkah);
+      if (p < 1) requestAnimationFrame(jalan);
     });
   });
 }
 // halaman tanpa menu: memuat, masuk, gagal
-function gambarSampul(html) { $('#menu').hidden = true; tulis($('#isi'), html); }
+function gambarSampul(html) { $('#menu').hidden = true; tulis($('#isi'), html); luarHalaman(); }
+function luarHalaman() { $('meta[name=theme-color]').content = k.layar === 'beranda' ? '#0B5987' : '#EEEFF3'; jagaKembali(); }
+
+// Tombol kembali HP: halaman selain Beranda nambah satu langkah riwayat, lembar yang kebuka nambah satu lagi. Nomor langkahnya
+// disimpan di riwayatnya, jadi tetap cocok sesudah dimuat ulang. Yang ditutup lewat layar langkahnya dibuang pakai history.go().
+let langkah = history.state ?? 0, dibuang = false;
+const perlu = () => (k.layar !== 'beranda') + naik();
+function jagaKembali() {
+  if (dibuang) return;  // masih nunggu history.go(), nanti dicek lagi di popstate
+  while (langkah < perlu()) history.pushState(++langkah, '');
+  if (langkah > perlu()) { dibuang = true; history.go(perlu() - langkah); }
+}
+window.addEventListener('popstate', e => {
+  langkah = e.state ?? 0;
+  if (dibuang) dibuang = false;
+  else if (langkah < perlu()) { if (naik()) tutupLembar(); else aksi.ke({layar: 'beranda'}); }
+  jagaKembali();
+});
 
 let jamPesan;
 function pesan(teks) {
@@ -53,10 +70,10 @@ function bukaLembar(html) {
   const f = l.querySelector('form');
   if (f && !f.dataset.id) Object.assign(f.dataset, {id: crypto.randomUUID(), baru: 1});
   (l.querySelector('[data-fokus]') || l).focus({preventScroll: true});
-  cekUlang();
+  cekUlang(); jagaKembali();
 }
 function tutupLembar() {
-  $('#hp').classList.remove('naik'); $('#lembar').inert = true;
+  $('#hp').classList.remove('naik'); $('#lembar').inert = true; jagaKembali();
   // ditahan sebentar biar ketukan kedua di Simpan gak nyasar ke tombol Catat di bawahnya
   setTimeout(() => {
     if (naik()) return;
@@ -238,6 +255,23 @@ const aksi = {
   koreksi({id, nilai}) { bukaLembar(lembar.koreksi(k, id, nilai)); },
   hapusDompet({id}) { bukaLembar(lembar.hapusDompet(k, id)); },
   hapusDompetYa({id}) { const d = dompet(id); simpan($('#lembar .kaki'), () => db.hapusDompet(id), `${d.nama} dihapus`, d.pemilik, 'Menghapus…'); },
+
+  async unduh() {
+    const berkas = new File([csv(k.data)], `dompetkita-${hariIni()}.csv`, {type: 'text/csv'});
+    // di HP lewat menu bagikan, soalnya unduhan biasa sering macet di aplikasi yang dipasang di iPhone
+    if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({files: [berkas]})) {
+      try { return await navigator.share({files: [berkas]}); } catch (e) { if (e.name === 'AbortError') return; }  // AbortError = dibatalin sendiri
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(berkas); a.download = berkas.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  },
+  tanyaKeluar() { bukaLembar(lembar.tanyaKeluar()); },
+  async keluar() {
+    terpasang = ++diminta;  // balasan yang masih di jalan gak boleh ngegambar datanya lagi
+    Object.assign(k, {data: null, layar: 'beranda'}); tutupLembar(); gambarSampul(layarMemuat());
+    await db.keluar(); gambarSampul(layarMasuk());
+  },
 };
 
 // ---------- sentuhan ----------

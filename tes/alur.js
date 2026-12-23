@@ -212,6 +212,38 @@ const tes = {
     await buka({akun: 'satu', data: banyak}); klik('#menu [data-layar=riwayat]'); q('.saring').scrollLeft = 300; klik('.saring [data-id=d4]');
     cek('geseran saringan gak balik ke awal', q('.saring').scrollLeft === 300 && /Belum ada transaksi Zona 4 di Des 2026/.test(teks('#isi')));
   },
+
+  async kembali() {
+    const keluarAplikasi = async () => { await tidur(200); w.history.back(); return tunggu(() => !q('#isi')); };
+    await buka({akun: 'satu'}); klik('#menu [data-layar=trading]'); klik('#isi [data-jenis=deposit]');
+    w.history.back(); cek('tombol kembali nutup form dulu', await tunggu(tutup) && teks('.atas h1') === 'Dompet Trading');
+    w.history.back(); cek('terus balik ke Beranda', await tunggu(() => q('.saldo-angka')));
+    klik('#menu .catat'); klik('#lembar [data-aksi=tutup]'); klik('#menu [data-layar=riwayat]'); await tidur(200);
+    klik('#menu .catat'); klik('#lembar [data-aksi=tutup]'); klik('#menu .catat'); await tidur(200);
+    w.history.back(); cek('buka tutup cepat, tombol kembali tetap nutup form', await tunggu(tutup) && teks('.atas h1') === 'Riwayat');
+    klik('#menu [data-layar=beranda]'); cek('di Beranda sekali kembali langsung keluar aplikasi', await keluarAplikasi());
+
+    await buka({akun: 'satu'}); klik('#menu [data-layar=trading]'); klik('#isi [data-jenis=deposit]'); await tidur(100);
+    await new Promise(selesai => { F.onload = selesai; w.location.reload(); }); await tunggu(() => q('.saldo-angka'));
+    cek('dimuat ulang waktu form kebuka, sekali kembali tetap keluar aplikasi', await keluarAplikasi());
+  },
+
+  async profil() {
+    await buka({akun: 'satu'}); const warna = () => q('meta[name=theme-color]').content, a = warna();
+    klik('#menu [data-layar=profil]'); cek('nama akun', /^S ?Satu/.test(teks('.akun'))); cek('warna status bar ikut halaman', a === '#0B5987' && warna() === '#EEEFF3');
+
+    let berkas, nama, dibagi; w.URL.createObjectURL = b => (berkas = b, '#'); w.HTMLAnchorElement.prototype.click = function () { nama = this.download; };  // biar gak beneran ngunduh
+    klik('[data-aksi=unduh]'); cek('salinan data', nama === 'dompetkita-2026-12-23.csv' && (await berkas.text()).split('\r\n').length === 10);
+    w.matchMedia = () => ({matches: true}); w.navigator.canShare = () => true; w.navigator.share = async x => { dibagi = x.files[0].name; };
+    klik('[data-aksi=unduh]'); cek('di HP salinannya lewat menu bagikan', dibagi === 'dompetkita-2026-12-23.csv');
+
+    klik('[data-aksi=tanyaKeluar]'); cek('keluar ditanya dulu', teks('#judul') === 'Keluar dari DompetKita?');
+    await server({mode: 'lambat'}); klik('#lembar .bahaya'); balik();
+    cek('keluar', await tunggu(() => q('#masuk')) && tutup() && q('#menu').hidden && !Object.keys(w.localStorage).some(n => n.includes('auth-token')) && warna() === '#0B5987' && !teks('#pesan'));
+
+    const m = await (await fetch('/manifest.webmanifest')).json(), ukuran = await Promise.all([...m.icons.map(i => i.src), 'ikon/180.png'].map(async s => { const g = new Image(); g.src = '/' + s; await g.decode(); return g.naturalWidth; }));
+    cek('ikon dan manifest', m.start_url === './' && m.display === 'standalone' && sama(ukuran, [192, 512, 180]) && sama(['manifest', 'icon', 'apple-touch-icon'].map(r => q(`link[rel=${r}]`)?.getAttribute('href')), ['manifest.webmanifest', 'ikon/192.png', 'ikon/180.png']));
+  },
 };
 
 // alur.html?masuk cuma ngejalanin bagian itu, tanpa apa-apa semuanya
