@@ -1,6 +1,6 @@
 // Keadaan aplikasi, sentuhan, dan urutan kerjanya
 import * as db from './data.js';
-import {BAGIAN, NAMA_JENIS, angka, bacaDolar, bacaRupiah, cekIsian, dompetAktif, hariIni, namaKembar, saldo} from './hitung.js';
+import {BAGIAN, NAMA_JENIS, angka, bacaDolar, bacaRupiah, cekIsian, dompetAktif, geserBulan, hariIni, namaKembar, saldo} from './hitung.js';
 import {GAMBAR} from './ikon.js';
 import {barisDompet, bentuk, halaman, isiAwas, layarGagal, layarMasuk, layarMemuat, lebarAngka, lembar, menu, rincian} from './tampilan.js';
 
@@ -14,7 +14,9 @@ const tulis = (el, html) => { if (el.isiTerakhir !== html) el.innerHTML = el.isi
 const angkaLama = {};
 function gambar() {
   k.hariIni = hariIni();
+  const geser = $('.saring')?.scrollLeft;
   tulis($('#isi'), halaman[k.layar](k));
+  if (geser && $('.saring')) $('.saring').scrollLeft = geser;
   tulis($('#menu'), menu(k)); $('#menu').hidden = false;
   // saldo yang berubah jalan dari angka lama ke angka baru
   document.querySelectorAll('[data-hitung]').forEach(el => {
@@ -211,11 +213,17 @@ const aksi = {
     try { await fetch('.', {method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(8000)}); location.reload(); }
     catch { tombol.disabled = false; pesan('Masih gak nyambung'); }
   },
+  ke({layar}) { Object.assign(k, {layar, bulan: hariIni().slice(0, 7), saring: ''}); gambar(); $('#isi').scrollTop = 0; },
+  bulan({arah}) { k.bulan = geserBulan(k.bulan, +arah); gambar(); },
+  saring({id}) { k.saring = id; gambar(); },
   mata() { k.tutupMata = !k.tutupMata; localStorage.setItem('dompetkita-mata', k.tutupMata ? '1' : ''); gambar(); },
   tutup: tutupLembar,
 
   catat({jenis, kategori}) { bukaCatat(jenis, null, {kategori}); },
-  buka({id}) { const x = transaksi(id); bukaCatat(x.jenis, x); },
+  buka({id}) {
+    const x = transaksi(id);
+    if ([x.dari, x.ke].some(d => d && dompet(d).dihapus)) bukaLembar(lembar.lihat(k, id)); else bukaCatat(x.jenis, x);
+  },
   tanyaHapus({id}) {
     if (transaksi(id)) return bukaLembar(lembar.tanyaHapus(k, id));
     tutupLembar(); pesan('Transaksinya udah dihapus dari HP lain.');

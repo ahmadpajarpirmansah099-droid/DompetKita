@@ -1,6 +1,6 @@
 // Tes alur, jalan di dalam browser (tes/alur.html) lewat server contoh. Dijalanin otomatis sama tes/alur.test.js.
 import {saldo} from '../hitung.js';
-import {PASSWORD, awal, contoh, masukSebagai} from './contoh.js';
+import {PASSWORD, awal, contoh, masukSebagai, sebelumTrading} from './contoh.js';
 
 // ---------- alat ----------
 const F = document.querySelector('iframe'), hasil = [];
@@ -182,6 +182,35 @@ const tes = {
     await buka({akun: 'satu'}); klik('.uang.biru'); klik('[data-aksi=atur][data-id=tunai]'); klik('[data-aksi=hapusDompet]'); klik('[data-aksi=pindahin]');
     cek('pindahin sisa saldo', q('#lembar [name=dari]:checked').value === 'tunai' && q('#lembar [name=rp]').value === '450.000');
     await buka({akun: 'satu', data: awal()}); klik(baris('Saldo awal')); isi('rp', '6000000'); simpan(); cek('ubah saldo awal', await tunggu(() => teks('.uang.emas .besar') === 'Rp6.000.000'));
+  },
+
+  async trading() {
+    await buka({akun: 'satu', data: sebelumTrading()}); klik('#menu [data-layar=trading]');  // lanjutan PRD bagian 5
+    cek('masih kosong', teks('.uang.trading .besar') === 'Rp0' && /Belum ada deposit atau payout/.test(teks('#isi')));
+    klik('#isi [data-jenis=deposit]'); isi('rp', '1650000'); isi('usd', '100'); cek('kurs', teks('[data-kurs]') === 'Rp16.500'); klik('#lembar [data-aksi=tutup]'); await tunggu(() => !q('#isi').inert);
+    await catat('deposit', {rp: '1700000', usd: '100', dari: 'bca'}); cek('langkah 5', sama(await S(), [2650000, 450000, 4500000]) && teks('.uang.trading .besar') === '−Rp1.700.000');
+    await catat('payout', {rp: '5070000', usd: '300', ke: 'ocbc'});
+    cek('langkah 6', sama(await S(), [2650000, 450000, 9570000]) && teks('.uang.trading .besar') === '+Rp3.370.000' && teks('.adu') === 'Total depositRp1.700.000$100Total payoutRp5.070.000$300');
+    await catat('payout', {rp: '500000', ke: '', firma: 'Prop A'});
+    cek('"Jangan ubah saldo" dan nama prop firm', sama(await S(), [2650000, 450000, 9570000]) && teks('.uang.trading .besar') === '+Rp3.870.000' && /Payout Prop A/.test(teks('#isi .baris')));
+  },
+
+  async riwayat() {
+    await buka({akun: 'satu'}); klik('.bulan-ini');
+    cek('Desember', teks('.bulan .besar') === 'Rp200.000' && /Masuk Rp1\.000\.000/.test(teks('.bulan')) && sama(qa('.kat li small').map(teks), ['Rp150.000', 'Rp50.000']) && sama(qa('.persen').map(teks), ['75%', '25%']));
+    cek('saringan dikelompokin per orang', sama(qa('.saring button').map(teks), ['Semua', 'BCA', 'Tunai', 'OCBC']));
+    cek('dicatat siapa', /Tunai, 1 Des ?dicatat Dua/.test(teks(baris('Transport'))));
+    klik('[data-arah="-1"]'); cek('November cuma saldo awal', qa('#isi .baris').length === 3 && teks('.bulan .besar') === 'Rp0' && q('[data-arah="-1"]').disabled); klik('[data-arah="1"]'); cek('bulan depan mati', q('[data-arah="1"]').disabled);
+    klik('.saring [data-id=tunai]'); cek('saring per dompet', qa('#isi .baris').length === 1 && teks('.bulan .besar') === 'Rp50.000');
+    klik('.saring [data-id=ocbc]'); cek('pindah saldo keitung masuk di dompet tujuannya', /\+Rp500\.000/.test(teks(baris('Pindah saldo')))); klik('.saring [data-id=tunai]');
+    const hilang = contoh(); hilang.dompet[1].dihapus = '2026-12-23T03:00:00Z'; hilang.transaksi.push({...hilang.transaksi[4], id: 'nol', jenis: 'koreksi', kategori: null, rp: 450000});
+    await server({data: hilang}); balik(); cek('dompet yang disaring dihapus, balik ke Semua', await tunggu(() => q('.saring [data-id=""]').getAttribute('aria-pressed') === 'true'));
+    klik(baris('Transport')); cek('dompet terhapus cuma bisa dilihat', !q('#lembar form') && /cuma bisa dilihat/.test(teks('#lembar'))); klik('#lembar [data-aksi=tutup]'); await tunggu(() => !q('#isi').inert);
+    klik('#menu [data-layar=trading]'); klik('[data-aksi=mata]'); const bocor = () => /(Rp|\$)\d/.test(teks('#isi')), a = bocor(); klik('#menu [data-layar=riwayat]'); cek('mata nyembunyiin semua angka', !a && !bocor());
+
+    const banyak = contoh(); for (let i = 0; i < 9; i++) banyak.dompet.push({id: 'd' + i, pemilik: 'a1', nama: 'Zona ' + i, dihapus: null});
+    await buka({akun: 'satu', data: banyak}); klik('#menu [data-layar=riwayat]'); q('.saring').scrollLeft = 300; klik('.saring [data-id=d4]');
+    cek('geseran saringan gak balik ke awal', q('.saring').scrollLeft === 300 && /Belum ada transaksi Zona 4 di Des 2026/.test(teks('#isi')));
   },
 };
 

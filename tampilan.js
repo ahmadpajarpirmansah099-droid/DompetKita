@@ -1,15 +1,18 @@
 // Ngubah keadaan jadi HTML. Gak nyimpan apa-apa dan gak nyentuh halamannya langsung.
 // k = {layar, bulan, saring, tutupMata, terakhir, hariIni, data}, isi data-nya dijelasin di hitung.js
-import {BAGIAN, KATEGORI, NAMA_JENIS, angka, dompetAktif, dompetAwal, ringkasan, rupiah, saldo, saldoKartu, trading, urut} from './hitung.js';
+import {BAGIAN, KATEGORI, NAMA_JENIS, angka, dolar, dompetAktif, dompetAwal, ringkasan, rupiah, saldo, saldoKartu, trading, urut} from './hitung.js';
 import {LOGO, SAKU, hias, ikon, seni} from './ikon.js';
 
+const WARNA = {Makan: '#E92221', Belanja: '#03B3F0', Tagihan: '#D4A913', Transport: '#078557', Rumah: '#8B3200', Kesehatan: '#F672BC', Hiburan: '#4A2CD4', Lainnya: '#7F8894'};
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
 // ---------- tulisan ----------
 export const esc = s => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const huruf = nama => esc([...nama][0].toUpperCase());
 const tgl = t => `${+t.slice(8)} ${BULAN[t.slice(5, 7) - 1]}`;
+const namaBulan = b => `${BULAN[b.slice(5) - 1]} ${b.slice(0, 4)}`;
 const rp = (k, n, plus) => k.tutupMata ? 'Rp••••••' : rupiah(n, plus);
+const usd = (k, n) => k.tutupMata ? '$•••' : dolar(n);
 const kecilRp = (teks, kecil) => kecil ? teks.replace('Rp', '<small>Rp</small>') : teks;
 
 // angka besar yang jalan dari nilai lama ke nilai baru. Jalannya di gambar() (aplikasi.js), pakai bentuk() biar tulisannya sama
@@ -31,11 +34,12 @@ const awas = (teks = '') => `<p class="awas" role="alert"${teks ? '' : ' hidden'
 const polaPanel = '<svg class="pola" viewBox="0 0 400 300" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><use href="#p-panel"/></svg>';
 const tombolMata = k => `<button class="mata" data-aksi="mata" aria-pressed="${k.tutupMata}" aria-label="Sembunyikan saldo">${ikon(k.tutupMata ? 'merem' : 'mata')}</button>`;
 
-function baris(k, x) {
-  const arah = x.jenis === 'pindah' ? 0 : x.ke || x.jenis === 'payout' ? 1 : -1;
+// saring = dompet yang lagi disaring, kanan = tulisan kecil di kanan bawah
+function baris(k, x, {saring, kanan, judul = namaTransaksi(x)} = {}) {
+  const arah = x.jenis === 'pindah' && !saring ? 0 : (saring ? x.ke === saring : x.ke) || x.jenis === 'payout' ? 1 : -1;
   return `<button class="baris" data-aksi="buka" data-id="${x.id}">${seni(x.kategori?.toLowerCase() ?? (BAGIAN.trading.includes(x.jenis) ? 'trading' : x.jenis))}
-    <span class="nama">${namaTransaksi(x)}</span><span class="uangnya${arah > 0 ? ' plus' : ''}">${arah ? rp(k, arah * x.rp, true) : rp(k, x.rp)}</span>
-    <span class="sub">${tempat(k, x)}, ${tgl(x.tgl)}</span></button>`;
+    <span class="nama">${judul}</span><span class="uangnya${arah > 0 ? ' plus' : ''}">${arah ? rp(k, arah * x.rp, true) : rp(k, x.rp)}</span>
+    <span class="sub">${tempat(k, x)}, ${tgl(x.tgl)}</span>${kanan ? `<span class="sub kanan">${kanan}</span>` : ''}</button>`;
 }
 
 // kartu hero: tombol di Beranda, kotak biasa di popup-nya
@@ -83,6 +87,37 @@ export const halaman = {
       <div class="judul"><h2>Transaksi terakhir</h2><button class="pil-hijau" data-aksi="ke" data-layar="riwayat">Cek semua${ikon('panah')}</button></div>
       <section class="kartu">${urut(transaksi.filter(x => x.dari || x.ke)).slice(0, 5).map(x => baris(k, x)).join('') || '<p class="kosong">Belum ada transaksi. Catat yang pertama lewat tombol biru di bawah.</p>'}</section></div>`;
   },
+
+  riwayat(k) {
+    const {transaksi} = k.data, aktif = semuaDompet(k), dipilih = aktif.find(d => d.id === k.saring), saring = dipilih?.id ?? '';  // dompetnya udah dihapus = Semua
+    const {isi, masuk, keluar, kategori} = ringkasan(transaksi, k.bulan, saring);
+    const awal = transaksi.reduce((m, x) => (x.dari || x.ke) && x.tgl < m ? x.tgl : m, k.hariIni).slice(0, 7);
+    let mulai = 0;
+    const potongan = kategori.map(({nama, persen}) => {
+      const garis = `<circle cx="20" cy="20" r="15.9155" stroke="${WARNA[nama]}" stroke-dasharray="${Math.max(persen - (kategori.length > 1 ? 1.4 : 0), .6)} 100" stroke-dashoffset="${-mulai}"/>`;
+      mulai += persen; return garis;
+    }).join('');
+    return `<header class="atas"><h1>Riwayat</h1></header>
+    <div class="saring"><button data-aksi="saring" data-id="" aria-pressed="${!saring}">Semua</button>${aktif.map(d => `<button data-aksi="saring" data-id="${d.id}" aria-pressed="${d.id === saring}">${namaDompet(k, d)}</button>`).join('')}</div>
+    <section class="bulan"><button class="bulat" data-aksi="bulan" data-arah="-1" aria-label="Bulan sebelumnya"${k.bulan <= awal ? ' disabled' : ''}>${ikon('kiri')}</button>
+      <p><span>Keluar di ${namaBulan(k.bulan)}</span><span class="besar">${kecilRp(rp(k, keluar), true)}</span><span>Masuk <b>${rp(k, masuk)}</b></span></p>
+      <button class="bulat" data-aksi="bulan" data-arah="1" aria-label="Bulan berikutnya"${k.bulan >= k.hariIni.slice(0, 7) ? ' disabled' : ''}>${ikon('kanan')}</button></section>
+    <div class="lantai">${kategori.length ? `<section class="kartu"><h2 class="tanya">${ikon('potong')}Ke mana aja uangnya?</h2>
+        <div class="kat"><div><svg viewBox="0 0 40 40" aria-hidden="true">${potongan}</svg>
+          <ul>${kategori.map(({nama, rp: n, persen}) => `<li>${seni(nama.toLowerCase())}<span>${nama}<small>${rp(k, n)}</small></span><span class="persen"><i style="background:${WARNA[nama]}"></i>${Math.round(persen) || '&lt;1'}%</span></li>`).join('')}</ul></div></div></section>` : ''}
+      <section class="kartu"><h2 class="tanya">${ikon('riwayat')}Transaksi</h2>${isi.map(x => baris(k, x, {saring, kanan: `dicatat ${esc(orang(k, x.oleh).nama)}`})).join('') || `<p class="kosong">Belum ada transaksi${dipilih ? ' ' + esc(dipilih.nama) : ''} di ${namaBulan(k.bulan)}.</p>`}</section></div>`;
+  },
+
+  trading(k) {
+    const {isi, deposit, payout, selisih, usdDeposit, usdPayout} = trading(k.data.transaksi), puncak = Math.max(deposit, payout, 1);
+    return `<div class="langit"><header class="atas"><h1>Dompet Trading</h1></header>
+      <div class="lantai-saku tumpuk"><section class="uang trading">${hias('trading')}<span class="uang-atas"><b>Selisih</b><span>payout dikurangi deposit</span></span>
+        <span class="baris-besar">${hitung(k, 'trading', selisih, {plus: 1})}${tombolMata(k)}</span></section>${SAKU}</div></div>
+    <div class="lantai"><div class="dua"><button class="bahaya" data-aksi="catat" data-jenis="deposit">${ikon('keluar')}Deposit</button><button class="utama" data-aksi="catat" data-jenis="payout">${ikon('masuk')}Payout</button></div>
+      <section class="kartu dua adu">${[['deposit', deposit, usdDeposit, ' muda'], ['payout', payout, usdPayout, '']].map(([jenis, n, dolarnya, kelas]) => `<div class="kotak"><span class="jenis">Total ${jenis}</span><span class="rp" style="--n:${rp(k, n).length}">${rp(k, n)}</span><span class="usd">${usd(k, dolarnya)}</span><i class="batang${kelas}" style="width:${n / puncak * 100}%"></i></div>`).join('')}</section>
+      <section class="kartu"><h2 class="tanya">${ikon('riwayat')}Riwayat trading</h2>${isi.map(x => baris(k, x, {judul: NAMA_JENIS[x.jenis] + (x.firma ? ' ' + esc(x.firma) : ''), kanan: x.usd ? `${usd(k, x.usd)}, kurs ${angka(Math.round(x.rp / x.usd))}` : 'rupiah'})).join('')
+        || '<p class="kosong">Belum ada deposit atau payout. Catat yang pertama lewat tombol di atas.</p>'}</section></div>`;
+  },
 };
 
 // ---------- lembar ----------
@@ -99,8 +134,9 @@ const nominal = (nilai, label) => `<label class="nominal" style="--n:${lebarAngk
 export const barisDompet = (k, d, awalan) => d ? `${cap(k, d)}<span class="dua-baris"><b>${esc(d.nama)}</b><small>${awalan} ${esc(orang(k, d.pemilik).nama)}, ${rp(k, saldo(k.data.transaksi, d.id))}</small></span>`
   : d === null ? '<span class="cap">Rp</span><span class="dua-baris"><b>Jangan ubah saldo</b><small>Buat transaksi lama</small></span>'
   : `<span class="cap">?</span><span class="dua-baris"><b>Pilih dompet</b><small>${awalan} dompet mana</small></span>`;
+const semuaDompet = k => k.data.anggota.flatMap(a => dompetAktif(k.data, a.id));  // dikelompokin per orang
 function sumber(k, nama, dipilih, trading) {
-  const pilihan = [...k.data.anggota.flatMap(a => dompetAktif(k.data, a.id)), ...(trading ? [null] : [])];
+  const pilihan = [...semuaDompet(k), ...(trading ? [null] : [])];
   if (!pilihan.length) return '<p>Belum ada dompet. Tambah dulu dari kartu di Beranda.</p>';
   return `<details class="sumber" data-awalan="${nama === 'dari' ? 'Dari' : 'Ke'}"><summary><span class="terpilih"></span><span class="panah">${ikon('bawah', 'kecil')}</span></summary>
     <div class="opsi">${pilihan.map(d => `<label>${barisDompet(k, d, 'Dompet')}${ikon('centang')}<input type="radio" name="${nama}" value="${d?.id ?? ''}"${(d?.id ?? null) === dipilih ? ' checked' : ''}></label>`).join('')}</div></details>`;
@@ -161,6 +197,12 @@ export const lembar = {
       <div class="selip"><label>${ikon('pesan')}<input name="catatan" maxlength="60" autocomplete="off" placeholder="Buat apa? (opsional)" aria-label="Catatan" value="${esc(x.catatan)}"></label>
         <label>${ikon('kalender')}<input type="date" name="tgl" aria-label="Tanggal" max="${k.hariIni}" value="${x.tgl}"></label></div>
     </div>${kaki(`<button class="utama"></button>${lama ? `<button type="button" class="polos" data-aksi="tanyaHapus" data-id="${lama.id}">Hapus transaksi</button>` : ''}`)}</form>`;
+  },
+  // transaksi yang dompetnya udah dihapus
+  lihat(k, id) {
+    const x = k.data.transaksi.find(y => y.id === id);
+    return `${kepala(namaTransaksi(x))}<div class="badan"><dl class="kartu rincian"><dt>Nominal</dt><dd>${rp(k, x.rp)}</dd><dt>Dompet</dt><dd>${tempat(k, x)}</dd><dt>Tanggal</dt><dd>${tgl(x.tgl)}</dd><dt>Dicatat</dt><dd>${esc(orang(k, x.oleh).nama)}</dd></dl>
+      <p>Dompetnya udah dihapus, jadi transaksi ini cuma bisa dilihat.</p></div>`;
   },
   tanyaHapus(k, id) {
     const x = k.data.transaksi.find(y => y.id === id), nanti = k.data.transaksi.filter(y => y !== x);
