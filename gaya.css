@@ -273,4 +273,8 @@ label:has(>input[type=radio]:focus-visible){outline:2.5px solid var(--biru);outl
 
 .pesan{position:absolute;z-index:5;left:50%;bottom:96px;width:max-content;max-width:calc(100% - 32px);padding:11px 20px 12px;border-radius:24px;background:#24292EF2;color:#fff;font-weight:500;opacity:0;translate:-50% 8px;transition:opacity .2s,translate .2s;pointer-events:none}
 .pesan.muncul{opacity:1;translate:-50% 0}
+/* cuma kelihatan kalau aplikasinya gak jalan juga sesudah 5 detik, misalnya satu berkasnya gak kemuat */
+.macet{margin:auto;padding:24px;text-align:center;animation:telat 5s step-end}
+.macet a{display:block;padding:12px;color:var(--biru);font-weight:600}
+@keyframes telat{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

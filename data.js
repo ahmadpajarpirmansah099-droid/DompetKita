@@ -3,10 +3,13 @@ import {artiGalat} from './hitung.js';
 import {ALAMAT, KUNCI} from './pengaturan.js';
 
 const SESI = 'dompetkita-auth-token', BATAS_PERMINTAAN = 15000, BATAS_SESI = 8000;  // milidetik
+// shortcut: 15 detik itu termasuk waktu ngunduhnya, naikin buat muat() kalau datanya udah ribuan catatan
 const nanti = (ms, isi) => new Promise(r => setTimeout(r, ms, isi));
 
 async function ambil(alamat, opsi) {
-  const jawaban = await fetch(alamat, {...opsi, signal: AbortSignal.timeout(BATAS_PERMINTAAN)});
+  const kirim = () => fetch(alamat, {...opsi, signal: AbortSignal.timeout(BATAS_PERMINTAAN)});
+  // permintaan pertama sesudah HP-nya bangun atau pindah jaringan suka langsung putus. Baca data aman diulang, nyimpan gak
+  const jawaban = await kirim().catch(e => { if (e.name !== 'TypeError' || !alamat.endsWith('/rpc/muat')) throw e; return nanti(1500).then(kirim); });
   // 540 = database dijeda. Dianggap gak nyambung, soalnya galat lain bikin pustakanya ngehapus sesi dan orangnya harus masuk ulang
   if (jawaban.status === 540) throw new TypeError('DIJEDA');
   return jawaban;
@@ -35,23 +38,30 @@ async function minta(permintaan) {
 
 // ---------- akun ----------
 export const sudahMasuk = async () => !!await sesi();
+let sisaKeluar;  // keluar yang belum beres. Ditunggu sebelum masuk lagi, soalnya ujungnya ngehapus sesi yang ada, termasuk yang baru
 export async function masuk(email, password) {
+  await sisaKeluar;
   const {error} = await sb.auth.signInWithPassword({email, password});
   if (error) throw salah(error, error.status);
 }
 export async function keluar() {
   // local: HP lain tetap masuk. Dibatesin waktu, karena tanpa internet pustakanya bisa nyoba ulang dulu sampai setengah menit
-  await Promise.race([sb.auth.signOut({scope: 'local'}), nanti(BATAS_SESI)]);
+  sisaKeluar = sb.auth.signOut({scope: 'local'}).catch(() => {});
+  await Promise.race([sisaKeluar, nanti(BATAS_SESI)]);
   localStorage.removeItem(SESI);
 }
 
 // ---------- data ----------
 export const muat = () => minta(() => sb.rpc('muat'));
 
-export async function simpanTransaksi({id, jenis, rp, dari, ke, kategori, tgl, catatan, usd, firma}, baru) {
-  const isi = {jenis, rp, dari, ke, kategori, tgl, catatan, usd, firma};
-  if (baru) return minta(() => sb.from('transaksi').upsert({id, ...isi}, {onConflict: 'id'}));  // kiriman ulang nimpa, bukan nambah
-  const kena = await minta(() => sb.from('transaksi').update(isi).eq('id', id).select('id'));
+// lama = isinya waktu formnya dibuka, kosong buat catatan baru
+export async function simpanTransaksi(x, lama) {
+  if (!lama) return minta(() => sb.from('transaksi').upsert(x, {onConflict: 'id'}));  // kiriman ulang nimpa, bukan nambah
+  // cuma yang diubah yang dikirim, biar perubahan dari HP lain gak ketimpa balik
+  const beda = Object.fromEntries(Object.entries(x).filter(([kolom, nilai]) => nilai !== lama[kolom]));
+  if (!Object.keys(beda).length) return;
+  for (const kolom in beda) delete lama[kolom];  // kalau balasannya putus terus disimpan ulang, kolom ini tetap ikut walaupun dibalikin ke semula
+  const kena = await minta(() => sb.from('transaksi').update(beda).eq('id', x.id).select('id'));
   if (!kena.length) throw new Error('Transaksinya udah dihapus dari HP lain.');
 }
 export const hapusTransaksi = id => minta(() => sb.from('transaksi').delete().eq('id', id));

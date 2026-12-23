@@ -14,7 +14,7 @@ const BUKA = `<!doctype html><meta charset="utf-8"><title>Versi contoh</title><s
   await masukSebagai('satu'); location.replace('/');
 </script>`;
 
-let db = contoh(), mode = 'normal', kirim = 0;
+let db = contoh(), mode = 'normal', kirim = 0, keluarDari = '';
 
 // ---------- tiruan database, aturannya sama dengan database/01-dasar.sql ----------
 const tolak = (status, isi) => { throw Object.assign(new Error('ditolak'), {status, isi}); };
@@ -46,14 +46,15 @@ function ubah(lama, x) { const baru = {...lama, ...x}; periksa(baru); jaga(lama,
 const FUNGSI = {
   muat: (_, saya) => saya ? {saya, anggota: db.anggota, dompet: db.dompet.toSorted((a, b) => a.nama.toLowerCase() < b.nama.toLowerCase() ? -1 : 1), transaksi: db.transaksi}
     : {saya: null, anggota: [], dompet: [], transaksi: []},
-  koreksi_saldo({id_dompet, saldo_baru, tanggal, catatan_baru = ''}, saya) {
+  koreksi_saldo({id_dompet, saldo_baru, tanggal}, saya) {
     if (!dompet(id_dompet) || dompet(id_dompet).dihapus) galat(400, 'P0001', 'DOMPET_DIHAPUS');
     const beda = saldo_baru - saldo(db.transaksi, id_dompet);
-    if (beda) catat({id: crypto.randomUUID(), jenis: 'koreksi', rp: Math.abs(beda), dari: beda < 0 ? id_dompet : null, ke: beda > 0 ? id_dompet : null, tgl: tanggal, catatan: catatan_baru}, saya);
+    if (beda) catat({id: crypto.randomUUID(), jenis: 'koreksi', rp: Math.abs(beda), dari: beda < 0 ? id_dompet : null, ke: beda > 0 ? id_dompet : null, tgl: tanggal}, saya);
   },
   tambah_dompet({id_dompet, id_pemilik, nama_dompet, saldo_awal, tanggal}, saya) {
     ubahDompet(dompet(id_dompet) ?? {id: id_dompet, pemilik: id_pemilik, dihapus: null}, {nama: nama_dompet});
-    FUNGSI.koreksi_saldo({id_dompet, saldo_baru: saldo_awal, tanggal, catatan_baru: 'Saldo awal'}, saya);
+    jaga({dari: id_dompet}); db.transaksi = db.transaksi.filter(x => x.id !== id_dompet);
+    if (saldo_awal) catat({id: id_dompet, jenis: 'koreksi', rp: saldo_awal, ke: id_dompet, tgl: tanggal, catatan: 'Saldo awal'}, saya);
   },
 };
 function ubahDompet(d, isi) {
@@ -80,6 +81,7 @@ function rest(req, url, isi) {
     if (lama && !/merge-duplicates/.test(req.headers.prefer)) galat(409, '23505', 'duplicate key value violates unique constraint "transaksi_pkey"');
     if (lama) ubah(lama, isi); else catat(isi, saya);
   }
+  if (req.method === 'PATCH' && !Object.keys(isi).length) return [];  // sama kayak aslinya
   if (req.method === 'PATCH') ini.forEach(x => nama === 'dompet' ? ubahDompet(x, isi) : ubah(x, isi));
   if (req.method === 'DELETE') { jaga(...ini); db.transaksi = db.transaksi.filter(x => !ini.includes(x)); }
   return /return=representation/.test(req.headers.prefer) ? ini : undefined;
@@ -87,7 +89,7 @@ function rest(req, url, isi) {
 
 // expires_at sengaja gak dikirim: jam di dalam tes bukan jam server, jadi dibiarin dihitung pustakanya dari expires_in
 function auth(url, isi) {
-  if (url.pathname.endsWith('/logout')) return undefined;
+  if (url.pathname.endsWith('/logout')) { keluarDari = url.searchParams.get('scope'); return undefined; }
   const akun = url.searchParams.get('grant_type') === 'refresh_token' ? isi.refresh_token.split('.')[1]
     : isi.password === PASSWORD && isi.email.endsWith('@contoh.test') ? isi.email.split('@')[0] : '';
   if (!(akun in AKUN)) tolak(400, {code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials'});
@@ -124,14 +126,17 @@ export function jalankan(port) {
         if (isi.mode || isi.data) kirim = 0;
         if (isi.mode) mode = isi.mode;
         if (isi.data) db = isi.data;
-        return jawab(200, {data: db, kirim});
+        return jawab(200, {data: db, kirim, keluarDari});
       }
+      if (mode === 'tanpa-pustaka' && alamat === '/vendor/supabase.js') return req.socket.destroy();
       if (/^\/(auth|rest)\/v1\//.test(alamat)) {
-        if (mode === 'putus') return req.socket.destroy();
-        if (mode === 'jeda') return jawab(540, 'Project paused', 'text/plain');
-        if (mode === 'lambat') await new Promise(r => setTimeout(r, 300));
+        const kini = mode;
+        if (kini === 'putus-sekali') mode = 'normal';
+        if (kini.startsWith('lambat')) await new Promise(r => setTimeout(r, 300));
+        if (/^(putus|putus-sekali|lambat-putus)$/.test(kini)) return req.socket.destroy();
+        if (kini === 'jeda') return jawab(540, 'Project paused', 'text/plain');
         const dapat = alamat.startsWith('/auth') ? auth(url, isi) : rest(req, url, isi);
-        if (mode === 'catat-lalu-putus') return req.socket.destroy();
+        if (kini === 'catat-lalu-putus') return req.socket.destroy();
         return jawab(dapat === undefined ? 204 : 200, dapat);
       }
       if (alamat === '/pengaturan.js') return jawab(200, "export const ALAMAT = location.origin, KUNCI = 'sb_publishable_contoh';", 'text/javascript');

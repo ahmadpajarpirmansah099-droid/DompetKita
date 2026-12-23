@@ -5,7 +5,7 @@ import {GAMBAR} from './ikon.js';
 import {barisDompet, bentuk, halaman, isiAwas, layarGagal, layarMasuk, layarMemuat, lebarAngka, lembar, menu, rincian} from './tampilan.js';
 
 const $ = sel => document.querySelector(sel);
-const k = {layar: 'beranda', bulan: '', saring: '', tutupMata: localStorage.getItem('dompetkita-mata') === '1', terakhir: localStorage.getItem('dompetkita-terakhir'), hariIni: '', data: null};
+const k = {layar: 'beranda', bulan: '', saring: '', tutupMata: localStorage.getItem('dompetkita-mata') === '1', terakhir: localStorage.getItem('dompetkita-terakhir'), get hariIni() { return hariIni(); }, data: null};
 const dompet = id => k.data.dompet.find(d => d.id === id), transaksi = id => k.data.transaksi.find(x => x.id === id);
 
 // ---------- halaman ----------
@@ -13,7 +13,6 @@ const dompet = id => k.data.dompet.find(d => d.id === id), transaksi = id => k.d
 const tulis = (el, html) => { if (el.isiTerakhir !== html) el.innerHTML = el.isiTerakhir = html; };
 const angkaLama = {};
 function gambar() {
-  k.hariIni = hariIni();
   const geser = $('.saring')?.scrollLeft;
   tulis($('#isi'), halaman[k.layar](k));
   if (geser && $('.saring')) $('.saring').scrollLeft = geser;
@@ -53,24 +52,27 @@ window.addEventListener('popstate', e => {
 let jamPesan;
 function pesan(teks) {
   $('#pesan').textContent = teks; $('#pesan').classList.add('muncul');
-  clearTimeout(jamPesan); jamPesan = setTimeout(() => $('#pesan').classList.remove('muncul'), 2600);
+  clearTimeout(jamPesan); jamPesan = setTimeout(() => $('#pesan').classList.remove('muncul'), Math.max(2600, teks.length * 55));  // yang panjang butuh waktu baca lebih
 }
 
 // ---------- lembar ----------
-let kartu = null;           // popup kartu yang lagi kebuka: {pemilik, atur}
-let mungkinMasuk = false;   // terakhir nyimpan gagal, tapi bisa aja catatannya sebenarnya udah sampai ke server
+let kartu = null;       // popup kartu yang lagi kebuka: {pemilik, atur}
+let basi = false;       // data di layar mungkin ketinggalan, disegarin lagi begitu ada kesempatan
+let belumPasti = null;  // nomor catatan baru yang gagal disimpan, padahal bisa aja sebenarnya udah sampai ke server
 const naik = () => $('#hp').classList.contains('naik');
 const kebuka = el => el.isConnected && (naik() || !el.closest('#lembar'));
 
 function bukaLembar(html) {
-  const l = $('#lembar');
-  kartu = null;
-  l.innerHTML = html; l.inert = false; $('#isi').inert = $('#menu').inert = true; $('#hp').classList.add('naik');
+  kartu = null; $('#lembar').innerHTML = html;
   // nomor uniknya dibikin waktu form dibuka, jadi Simpan yang diulang nimpa catatan yang sama, bukan nambah
-  const f = l.querySelector('form');
+  const f = $('#lembar form');
   if (f && !f.dataset.id) Object.assign(f.dataset, {id: crypto.randomUUID(), baru: 1});
-  (l.querySelector('[data-fokus]') || l).focus({preventScroll: true});
-  cekUlang(); jagaKembali();
+  naikinLembar(); cekUlang();
+}
+function naikinLembar() {
+  const l = $('#lembar');
+  l.inert = false; $('#isi').inert = $('#menu').inert = true; $('#hp').classList.add('naik');
+  (l.querySelector('[data-fokus]') || l).focus({preventScroll: true}); jagaKembali();
 }
 function tutupLembar() {
   $('#hp').classList.remove('naik'); $('#lembar').inert = true; jagaKembali();
@@ -81,7 +83,7 @@ function tutupLembar() {
   }, 300);
   cekUlang();
 }
-function cekUlang() { if (mungkinMasuk) { mungkinMasuk = false; segarkanData(); } }
+function cekUlang() { if (k.data && (basi || belumPasti)) ambilData().catch(() => {}); }  // belum nyambung juga: dicoba lagi nanti
 // digeser di dalam kotaknya aja. scrollIntoView ikut ngegeser yang di luarnya, soalnya lembarnya masih jalan naik
 function geserKe(el) {
   const kotak = el?.closest('.badan, #isi');
@@ -98,15 +100,16 @@ function bukaKartu(pemilik, atur = '') {
 // ---------- data ----------
 let diminta = 0, terpasang = 0;
 async function ambilData() {
-  const ini = ++diminta, data = await db.muat();
+  const ini = ++diminta, tadi = belumPasti, data = await db.muat();
   if (!data.saya) throw Object.assign(new Error('Akun ini gak punya akses ke DompetKita.'), {status: 403});
   if (ini < terpasang) return;  // balasan yang telat gak boleh nimpa yang lebih baru
-  terpasang = ini; k.data = data; gambar();
+  terpasang = ini; k.data = data; basi = false; gambar();
+  if (tadi && tadi === belumPasti) { belumPasti = null; if (transaksi(tadi)) pesan('Catatan yang tadi ternyata udah kesimpan.'); }
   if (kartu && naik()) bukaKartu(kartu.pemilik, kartu.atur);  // form yang lagi diisi gak disentuh
 }
-// true kalau data barunya keambil. Kalau gagal, data lama tetap tampil
+// true kalau data barunya keambil. Kalau gagal, data lama tetap tampil. Kalau keburu keluar, diam aja
 async function segarkanData(gagal) {
-  try { await ambilData(); return true; } catch (e) { pesan(gagal ?? (e.status === 0 ? 'Gak nyambung. Ini data terakhir.' : e.message)); return false; }
+  try { await ambilData(); return true; } catch (e) { basi = true; if (k.data) pesan(gagal ?? (e.status === 0 ? 'Gak nyambung. Ini data terakhir.' : e.message)); return false; }
 }
 async function mulai() {
   gambarSampul(layarMemuat());
@@ -125,6 +128,7 @@ async function mulai() {
 function awas(f, teks, isian) {
   const p = f.querySelector('.awas');
   p.hidden = !teks; p.innerHTML = isiAwas(teks);
+  if (teks) $('#pesan').classList.remove('muncul');  // tempatnya sama, jadi jangan numpuk
   if (isian) f.querySelector(`[name=${isian}]`)?.focus();
 }
 // tombol dan isiannya mati selama nunggu server, dan hidup lagi kalau gagal
@@ -133,14 +137,23 @@ async function tunggui(f, tulisan, kerja) {
   awas(f, ''); isian.inert = tombol.disabled = true; tombol.textContent = tulisan;
   try { await kerja(); return true; } catch (e) {
     isian.inert = tombol.disabled = false; tombol.textContent = asli;
-    if (kebuka(f)) awas(f, e.message); else pesan(e.message);  // lembarnya bisa keburu ditutup waktu nunggu
+    if (!kebuka(f) && f.isConnected) naikinLembar();  // keburu ditutup waktu nunggu: dinaikin lagi, biar isiannya gak ilang
+    if (kebuka(f)) awas(f, e.message); else pesan(`${f.rp?.value ? 'Rp' + f.rp.value : 'Yang tadi'} belum kesimpan. ${e.message}`);
     return false;
   }
 }
 // pemilik diisi = balik ke popup kartunya, kosong = lembarnya ditutup
 async function simpan(f, kerja, teks, pemilik, tulisan = 'Menyimpan…') {
-  mungkinMasuk = false;
-  if (!await tunggui(f, tulisan, kerja)) { mungkinMasuk = true; if (!kebuka(f)) cekUlang(); return; }
+  const {id, baru} = f.dataset, tadi = belumPasti;
+  const beres = await tunggui(f, tulisan, async () => {
+    if (baru && tadi && tadi !== id) {  // yang tadi dipastiin dulu sebelum nambah yang baru, biar gak dobel
+      await ambilData();
+      if (transaksi(tadi)) throw new Error('Catatan yang tadi ternyata udah kesimpan. Kalau yang ini beda, simpan lagi.');
+    }
+    try { await kerja(); } catch (e) { basi = true; if (baru) belumPasti = id; throw e; }
+  });
+  if (!beres) return;
+  if (belumPasti === id) belumPasti = null;
   if (!pemilik && kebuka(f)) tutupLembar();
   const segar = await segarkanData('Udah kesimpan, tapi data barunya belum keambil.');
   if (pemilik && kebuka(f)) bukaKartu(pemilik);
@@ -156,7 +169,10 @@ function bacaNama(f, pemilik) {
 }
 
 // ---------- form catat ----------
-function bukaCatat(jenis, lama, awal) { bukaLembar(lembar.catat(k, jenis, lama, awal)); segarkanForm($('#lembar form')); }
+function bukaCatat(jenis, lama, awal) {
+  bukaLembar(lembar.catat(k, jenis, lama, awal));
+  const f = $('#lembar form'); f.lama = lama && {...lama}; segarkanForm(f);
+}
 function bacaForm(f) {
   const d = new FormData(f), jenis = d.get('jenis'), trading = BAGIAN.trading.includes(jenis);
   const ambil = nama => (jenis === 'koreksi' || BAGIAN[nama].includes(jenis)) && d.get(nama) || null;
@@ -217,7 +233,7 @@ const kirim = {
     const x = bacaForm(f), kurang = cekIsian(x, hariIni()), baru = !!f.dataset.baru;
     if (kurang) return awas(f, kurang.teks, kurang.isian);
     return simpan(f, async () => {
-      await db.simpanTransaksi(x, baru);
+      await db.simpanTransaksi(x, f.lama);
       k.terakhir = x.dari || x.ke || k.terakhir; localStorage.setItem('dompetkita-terakhir', k.terakhir ?? '');
     }, !baru ? 'Perubahan disimpan' : x.jenis === 'pindah' ? 'Saldo dipindahkan' : `${NAMA_JENIS[x.jenis]} disimpan`);
   },
@@ -288,6 +304,7 @@ $('#hp').addEventListener('input', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && naik()) tutupLembar(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && k.data) segarkanData(); });
+window.addEventListener('online', cekUlang);
 
 // Tinggi aplikasinya ikut bagian layar yang kelihatan, jadi Simpan tetap di atas keyboard HP. Buat iPhone, yang gak kenal
 // interactive-widget dan suka ngegeser halamannya sendiri waktu keyboard-nya kebuka.

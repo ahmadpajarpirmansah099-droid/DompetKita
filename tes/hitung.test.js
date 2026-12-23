@@ -13,6 +13,10 @@ test('angka PRD bagian 5', () => {
   sama(r.kategori, [{nama: 'Makan', rp: 150000, persen: 75}, {nama: 'Transport', rp: 50000, persen: 25}]);
   sama(total, {deposit: 1700000, payout: 5070000, selisih: 3370000, usdDeposit: 100, usdPayout: 300});
 });
+test('kategori terbesar di atas', () => {
+  const t = [...contoh().transaksi, {...contoh().transaksi[4], id: 'x', kategori: 'Hiburan', rp: 900000}];
+  sama(h.ringkasan(t, '2026-12').kategori.map(k => k.nama), ['Hiburan', 'Makan', 'Transport']);
+});
 test('saringan dompet', () => {
   const r = h.ringkasan(contoh().transaksi, '2026-12', 'tunai');
   sama([r.isi.length, r.masuk, r.keluar, r.kategori.map(k => k.nama)], [1, 0, 50000, ['Transport']]);
@@ -41,15 +45,15 @@ test('tulisan uang', () => sama([h.rupiah(25000), h.rupiah(-50000), h.rupiah(507
   ['Rp25.000', '−Rp50.000', '+Rp5.070.000', 'Rp0', '$100,5']));
 test('dompet', () => {
   const d = contoh();
-  sama([h.namaKembar(d, 'a2', 'ocbc'), h.namaKembar(d, 'a1', 'ocbc'), h.namaKembar(d, 'a2', 'OCBC', 'ocbc')], [true, false, false]);
-  sama([h.dompetAwal(d, 'ocbc'), h.dompetAwal(d, 'udah-hilang'), h.dompetAwal({...d, dompet: []}, 'bca')], ['ocbc', 'bca', null]);
+  sama([h.namaKembar(d, 'a2', 'ocbc'), h.namaKembar(d, 'a2', 'OCBC'), h.namaKembar(d, 'a1', 'ocbc'), h.namaKembar(d, 'a2', 'OCBC', 'ocbc')], [true, true, false, false]);
+  sama([h.dompetAwal(d, 'ocbc'), h.dompetAwal(d, 'udah-hilang'), h.dompetAwal({...d, saya: 'a2'}, ''), h.dompetAwal({...d, dompet: []}, 'bca')], ['ocbc', 'bca', 'ocbc', null]);
 });
 test('cek isian', () => {
   const x = {jenis: 'keluar', rp: 25000, dari: 'bca', ke: null, kategori: 'Makan', tgl: '2026-12-23'};
   const teks = ubah => h.cekIsian({...x, ...ubah}, '2026-12-23')?.teks ?? null;
-  sama([{}, {rp: 0}, {dari: null}, {kategori: null}, {tgl: '2026-12-24'}, {tgl: ''}, {jenis: 'pindah', kategori: null}, {jenis: 'deposit', dari: null, kategori: null}].map(teks),
+  sama([{}, {rp: 0}, {dari: null}, {kategori: null}, {tgl: '2026-12-24'}, {tgl: ''}, {jenis: 'pindah', kategori: null}, {jenis: 'deposit', dari: null, kategori: null}, {jenis: 'masuk', dari: null, kategori: null}].map(teks),
     [null, 'Isi nominalnya dulu.', 'Pilih dompetnya dulu.', 'Pilih kategorinya dulu.', 'Tanggalnya paling lambat hari ini.', 'Tanggalnya paling lambat hari ini.',
-      'Butuh dua dompet buat pindah saldo.', null]);
+      'Butuh dua dompet buat pindah saldo.', null, 'Pilih dompetnya dulu.']);
 });
 test('arti galat', () => {
   for (const [status, kode, pesan, teks] of [
