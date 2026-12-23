@@ -2,7 +2,7 @@
 import * as db from './data.js';
 import {BAGIAN, NAMA_JENIS, angka, bacaDolar, bacaRupiah, cekIsian, csv, dompetAktif, geserBulan, hariIni, namaKembar, saldo} from './hitung.js';
 import {GAMBAR} from './ikon.js';
-import {barisDompet, bentuk, halaman, isiAwas, layarGagal, layarMasuk, layarMemuat, lebarAngka, lembar, menu, rincian} from './tampilan.js';
+import {barisDompet, bentuk, halaman, isiAwas, layarGagal, layarMasuk, layarMemuat, lebarAngka, lembar, menu, rincian, sebut} from './tampilan.js';
 
 const $ = sel => document.querySelector(sel);
 const k = {layar: 'beranda', bulan: '', saring: '', tutupMata: localStorage.getItem('dompetkita-mata') === '1', terakhir: localStorage.getItem('dompetkita-terakhir'), get hariIni() { return hariIni(); }, data: null};
@@ -188,14 +188,25 @@ function segarkanForm(f) {
   ke.forEach(r => { r.disabled = jenis === 'pindah' && r.value === dari; });
   if (ke.some(r => r.checked && r.disabled)) { const lain = ke.find(r => !r.disabled); if (lain) lain.checked = true; }
   f.querySelectorAll('.sumber').forEach(s => {
-    const r = s.querySelector(':checked');
-    s.querySelector('.terpilih').innerHTML = barisDompet(k, r ? dompet(r.value) ?? null : undefined, s.dataset.awalan);
+    const r = s.querySelector(':checked'), d = r ? dompet(r.value) ?? null : undefined;
+    s.querySelector('.terpilih').innerHTML = barisDompet(k, d);
+    // dompet yang nyala ngikutin bank yang kepilih, dan daftarnya cuma berisi bank di dompet itu
+    s.previousElementSibling.querySelectorAll('input').forEach(o => { o.checked = o.value === d?.pemilik; });
+    s.querySelectorAll('.opsi input').forEach(i => { i.parentElement.hidden = i.value && dompet(i.value).pemilik !== d?.pemilik; });
   });
   const x = bacaForm(f), lama = transaksi(x.id), nanti = [...k.data.transaksi.filter(y => y !== lama), x];
   f.querySelector('.utama').textContent = !f.dataset.baru ? 'Simpan perubahan' : jenis === 'pindah' ? 'Pindahkan saldo' : `Simpan ${NAMA_JENIS[jenis].toLowerCase()}`;
   f.querySelector('.rincian').innerHTML = rincian(k, x, nanti);
   const minus = x.rp && [x.dari, x.ke, lama?.dari, lama?.ke].find(id => id && saldo(nanti, id) < 0);
-  awas(f, minus ? `Saldo ${dompet(minus).nama} bakal minus. Tetap bisa disimpan.` : '');
+  awas(f, minus ? `Saldo ${sebut(k, dompet(minus))} bakal minus. Tetap bisa disimpan.` : '');
+}
+// bank dan tunai yang bisa dipilih di dompet yang dipencet
+const isiDompet = el => [...el.closest('fieldset').querySelectorAll('.opsi input')].filter(i => !i.disabled && dompet(i.value)?.pemilik === el.value);
+function gantiDompet(el) {
+  const [bank] = isiDompet(el), nama = el.parentElement.textContent;
+  if (bank) bank.checked = true;
+  segarkanForm(el.form);  // gak ada isinya: dompet yang nyala balik ke yang tadi
+  if (!bank) awas(el.form, `Belum ada bank atau tunai yang bisa dipilih di ${nama}. Tambah dulu dari kartu di Beranda.`);
 }
 // Kursornya dibalikin ke sesudah angka yang sama, biar gak loncat ke ujung waktu ngedit di tengah
 function rapikan(el) {
@@ -292,7 +303,8 @@ const aksi = {
 
 // ---------- sentuhan ----------
 $('#hp').addEventListener('click', e => {
-  // daftar dompet nutup habis dipilih pakai jari. Lewat keyboard (detail 0) tetap kebuka
+  // pakai jari: dompetnya dipencet, daftar banknya kebuka, terus nutup habis dipilih. Lewat keyboard (detail 0) gak diapa-apain
+  if (e.detail && e.target.matches('.orang input')) e.target.closest('fieldset').querySelector('details').open = isiDompet(e.target).length > 1;
   if (e.detail && e.target.matches('.opsi input')) e.target.closest('details').open = false;
   const el = e.target.closest('[data-aksi]'); if (el) aksi[el.dataset.aksi]?.(el.dataset, el);
 });
@@ -300,7 +312,7 @@ $('#hp').addEventListener('submit', e => { e.preventDefault(); kirim[e.target.da
 $('#hp').addEventListener('input', e => {
   const el = e.target, f = el.form;
   if (el.matches('[data-uang]')) rapikan(el);
-  if (f?.dataset.form === 'catat') segarkanForm(f); else if (f) awas(f, '');
+  if (el.matches('.orang input')) gantiDompet(el); else if (f?.dataset.form === 'catat') segarkanForm(f); else if (f) awas(f, '');
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && naik()) tutupLembar(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && k.data) segarkanData(); });

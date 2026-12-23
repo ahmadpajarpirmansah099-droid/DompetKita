@@ -1,6 +1,6 @@
 // Ngubah keadaan jadi HTML. Gak nyimpan apa-apa dan gak nyentuh halamannya langsung.
 // k = {layar, bulan, saring, tutupMata, terakhir, hariIni, data}, isi data-nya dijelasin di hitung.js
-import {BAGIAN, KATEGORI, NAMA_JENIS, angka, dolar, dompetAktif, dompetAwal, ringkasan, rupiah, saldo, saldoKartu, trading, urut} from './hitung.js';
+import {BAGIAN, KATEGORI, NAMA_JENIS, angka, dolar, dompetAktif, dompetAwal, namaKembar, ringkasan, rupiah, saldo, saldoKartu, trading, urut} from './hitung.js';
 import {LOGO, SAKU, hias, ikon, seni} from './ikon.js';
 
 const WARNA = {Makan: '#E92221', Belanja: '#03B3F0', Tagihan: '#D4A913', Transport: '#078557', Rumah: '#8B3200', Kesehatan: '#F672BC', Hiburan: '#4A2CD4', Lainnya: '#7F8894'};
@@ -22,8 +22,10 @@ const hitung = (k, kunci, n, cara = {}) =>
 
 const orang = (k, id) => k.data.anggota.find(a => a.id === id);
 const cari = (k, id) => k.data.dompet.find(d => d.id === id);
-const namaDompet = (k, d) => `<i class="titik ${orang(k, d.pemilik).warna}"></i>${esc(d.nama)}${d.dihapus ? ' (dihapus)' : ''}`;
-const tempat = (k, x) => [x.dari, x.ke].filter(Boolean).map(id => namaDompet(k, cari(k, id))).join(' ke ') || 'Saldo gak diubah';
+// nama banknya boleh sama di dua dompet. Kalau sama, nama orangnya ikut ditulis, misalnya "BCA Satu"
+export const sebut = (k, {nama, pemilik}) => nama + (k.data.anggota.some(a => a.id !== pemilik && namaKembar(k.data, a.id, nama)) ? ' ' + orang(k, pemilik).nama : '');
+const namaDompet = (k, d) => `<i class="titik ${orang(k, d.pemilik).warna}"></i>${esc(sebut(k, d))}${d.dihapus ? ' (dihapus)' : ''}`;
+const tempat = (k, x) => [x.dari, x.ke].filter(Boolean).map(id => `<span>${namaDompet(k, cari(k, id))}</span>`).join(' ke ') || 'Saldo gak diubah';
 const namaTransaksi = x => esc(x.catatan) || x.kategori
   || {masuk: 'Pemasukan', pindah: 'Pindah saldo', koreksi: 'Koreksi saldo', deposit: 'Deposit trading', payout: 'Payout trading'}[x.jenis];
 
@@ -105,7 +107,7 @@ export const halaman = {
     <div class="lantai">${kategori.length ? `<section class="kartu"><h2 class="tanya">${ikon('potong')}Ke mana aja uangnya?</h2>
         <div class="kat"><div><svg viewBox="0 0 40 40" aria-hidden="true">${potongan}</svg>
           <ul>${kategori.map(({nama, rp: n, persen}) => `<li>${seni(nama.toLowerCase())}<span>${nama}<small>${rp(k, n)}</small></span><span class="persen"><i style="background:${WARNA[nama]}"></i>${Math.round(persen) || '&lt;1'}%</span></li>`).join('')}</ul></div></div></section>` : ''}
-      <section class="kartu"><h2 class="tanya">${ikon('riwayat')}Transaksi</h2>${isi.map(x => baris(k, x, {saring, kanan: `dicatat ${esc(orang(k, x.oleh).nama)}`})).join('') || `<p class="kosong">Belum ada transaksi${dipilih ? ' ' + esc(dipilih.nama) : ''} di ${namaBulan(k.bulan)}.</p>`}</section></div>`;
+      <section class="kartu"><h2 class="tanya">${ikon('riwayat')}Transaksi</h2>${isi.map(x => baris(k, x, {saring, kanan: `dicatat ${esc(orang(k, x.oleh).nama)}`})).join('') || `<p class="kosong">Belum ada transaksi${dipilih ? ' ' + esc(sebut(k, dipilih)) : ''} di ${namaBulan(k.bulan)}.</p>`}</section></div>`;
   },
 
   trading(k) {
@@ -138,22 +140,24 @@ const cap = (k, d) => `<span class="cap ${orang(k, d.pemilik).warna}">${d.nama.l
 export const lebarAngka = teks => [...teks].reduce((n, c) => n + (c === '.' ? .42 : 1), 0) || 1;
 const nominal = (nilai, label) => `<label class="nominal" style="--n:${lebarAngka(nilai)}">Rp<input name="rp" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="${label}" data-uang data-fokus value="${nilai}">${ikon('pensil')}</label>`;
 
-// isi satu baris pilihan dompet, dipakai di kotak terpilih dan di daftarnya. null = "Jangan ubah saldo", undefined = belum ada yang dipilih
-export const barisDompet = (k, d, awalan) => d ? `${cap(k, d)}<span class="dua-baris"><b>${esc(d.nama)}</b><small>${awalan} ${esc(orang(k, d.pemilik).nama)}, ${rp(k, saldo(k.data.transaksi, d.id))}</small></span>`
+// isi satu baris pilihan bank, dipakai di kotak terpilih dan di daftarnya. null = "Jangan ubah saldo", undefined = belum ada yang dipilih
+export const barisDompet = (k, d) => d ? `${cap(k, d)}<span class="dua-baris"><b>${esc(d.nama)}</b><small>Saldo ${rp(k, saldo(k.data.transaksi, d.id))}</small></span>`
   : d === null ? '<span class="cap">Rp</span><span class="dua-baris"><b>Jangan ubah saldo</b><small>Buat transaksi lama</small></span>'
-  : `<span class="cap">?</span><span class="dua-baris"><b>Pilih dompet</b><small>${awalan} dompet mana</small></span>`;
+  : '<span class="cap">?</span><span class="dua-baris"><b>Pilih dompet</b><small>Terus pilih bank atau tunai</small></span>';
 const semuaDompet = k => k.data.anggota.flatMap(a => dompetAktif(k.data, a.id));  // dikelompokin per orang
+// dompet siapa dulu, baru bank atau tunai di dalamnya. Dompet yang nyala dan isi daftarnya diatur segarkanForm() di aplikasi.js
 function sumber(k, nama, dipilih, trading) {
   const pilihan = [...semuaDompet(k), ...(trading ? [null] : [])];
   if (!pilihan.length) return '<p>Belum ada dompet. Tambah dulu dari kartu di Beranda.</p>';
-  return `<details class="sumber" data-awalan="${nama === 'dari' ? 'Dari' : 'Ke'}"><summary><span class="terpilih"></span><span class="panah">${ikon('bawah', 'kecil')}</span></summary>
-    <div class="opsi">${pilihan.map(d => `<label>${barisDompet(k, d, 'Dompet')}${ikon('centang')}<input type="radio" name="${nama}" value="${d?.id ?? ''}"${(d?.id ?? null) === dipilih ? ' checked' : ''}></label>`).join('')}</div></details>`;
+  return `<div class="orang">${nama === 'dari' ? 'Dari' : 'Ke'}<div class="pilih">${k.data.anggota.map(a => `<label class="${a.warna}"><input type="radio" name="kartu-${nama}" value="${a.id}">Dompet ${esc(a.nama)}</label>`).join('')}</div></div>
+    <details class="sumber"><summary><span class="terpilih"></span><span class="panah">${ikon('bawah', 'kecil')}</span></summary>
+    <div class="opsi">${pilihan.map(d => `<label>${barisDompet(k, d)}${ikon('centang')}<input type="radio" name="${nama}" value="${d?.id ?? ''}"${(d?.id ?? null) === dipilih ? ' checked' : ''}></label>`).join('')}</div></details>`;
 }
 
 // x = isi form, nanti = semua transaksi kalau x jadi disimpan
 export const rincian = (k, x, nanti) => !x.rp ? '' : [x.dari, x.ke].filter(Boolean).map(id => {
   const s = saldo(nanti, id);
-  return `<dt>Saldo ${esc(cari(k, id).nama)} jadi</dt><dd${s < 0 ? ' class="minus"' : ''}>${rp(k, s)}</dd>`;
+  return `<dt>Saldo ${esc(sebut(k, cari(k, id)))} jadi</dt><dd${s < 0 ? ' class="minus"' : ''}>${rp(k, s)}</dd>`;
 }).join('') + (x.usd ? `<dt>Kurs per dolar</dt><dd data-kurs>${rp(k, Math.round(x.rp / x.usd))}</dd>` : '');
 
 export const lembar = {
@@ -214,7 +218,7 @@ export const lembar = {
   },
   tanyaHapus(k, id) {
     const x = k.data.transaksi.find(y => y.id === id), nanti = k.data.transaksi.filter(y => y !== x);
-    return `${kepala(`Hapus ${namaTransaksi(x)}?`)}<div class="badan"><p>Transaksi ${rp(k, x.rp)} tanggal ${tgl(x.tgl)} bakal hilang. ${[x.dari, x.ke].filter(Boolean).map(d => `Saldo ${esc(cari(k, d).nama)} jadi ${rp(k, saldo(nanti, d))}.`).join(' ')}</p></div>
+    return `${kepala(`Hapus ${namaTransaksi(x)}?`)}<div class="badan"><p>Transaksi ${rp(k, x.rp)} tanggal ${tgl(x.tgl)} bakal hilang. ${[x.dari, x.ke].filter(Boolean).map(d => `Saldo ${esc(sebut(k, cari(k, d)))} jadi ${rp(k, saldo(nanti, d))}.`).join(' ')}</p></div>
       ${kaki(`<button class="bahaya" data-aksi="hapusYa" data-id="${id}">Hapus transaksi</button><button class="kedua" data-aksi="tutup">Batal</button>`)}`;
   },
   tanyaKeluar: () => `${kepala('Keluar dari DompetKita?')}<div class="badan"><p>Catatannya tetap aman. Buat masuk lagi di HP ini perlu email dan password.</p></div>

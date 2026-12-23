@@ -159,6 +159,41 @@ const tes = {
     klik('.pil-baris [data-jenis=pindah]'); cek('dompet asal gak bisa jadi tujuan', qa('#lembar [name=ke]').find(x => x.value === 'bca').disabled && q('#lembar [name=ke]:checked').value !== 'bca');
   },
 
+  // dompet siapa dulu, baru bank atau tunai di dalamnya. Nama banknya sengaja ada yang sama di dua dompet
+  async sumber() {
+    const jari = sel => q(sel).dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, detail: 1}));  // klik() kebacanya kayak lewat keyboard
+    // [dompet yang nyala, bank yang kepilih, isi daftarnya, daftarnya kebuka]
+    const lihat = bagian => {
+      const f = q(`#lembar [data-bagian=${bagian}]`), daftar = [...f.querySelectorAll('.opsi label')].filter(x => !x.hidden);
+      return [teks(f.querySelector('.orang label:has(:checked)')), teks(f.querySelector('.terpilih b')), daftar.map(x => teks(x.querySelector('b'))).join(), f.querySelector('details').open];
+    };
+    const kembar = contoh(); kembar.dompet.push({id: 'bca2', pemilik: 'a2', nama: 'BCA', dihapus: null}, {id: 'tunai2', pemilik: 'a2', nama: 'Tunai', dihapus: null});
+    await buka({akun: 'satu', data: kembar}); klik('#menu .catat');
+    cek('daftarnya cuma berisi bank di dompet yang dipilih', sama(lihat('dari'), ['Dompet Satu', 'BCA', 'BCA,Tunai', false]));
+    jari('#lembar [name=kartu-dari][value=a2]'); cek('dompetnya diganti, daftar banknya langsung kebuka', sama(lihat('dari'), ['Dompet Dua', 'BCA', 'BCA,OCBC,Tunai', true]));
+    const pojok = sel => { const r = q(sel).parentElement.getBoundingClientRect(); return w.document.elementFromPoint(r.left + r.width * .08, r.top + r.height * .15) === q(sel); };
+    cek('dipencet di pojok kotaknya tetap kena langsung', pojok('#lembar [name=kartu-dari][value=a1]') && pojok('#lembar [name=dari][value=tunai2]'));
+    jari('#lembar [name=dari][value=tunai2]'); cek('banknya dipilih, daftarnya nutup', sama(lihat('dari'), ['Dompet Dua', 'Tunai', 'BCA,OCBC,Tunai', false]));
+    klik('#lembar [name=kartu-dari][value=a1]'); klik('#lembar [name=kartu-dari][value=a2]'); cek('lewat keyboard, daftarnya gak kebuka sendiri', !lihat('dari')[3]); pilih('dari', 'tunai2');
+    isi('rp', '25000'); pilih('kategori', 'Makan'); cek('saldo siapa yang berubah ada namanya', /Saldo Tunai Dua jadi ?−Rp25\.000/.test(teks('.rincian')) && /^Saldo Tunai Dua bakal minus/.test(teks('#lembar .awas')));
+    simpan(); cek('nama bank sama, yang berubah cuma dompet yang dipilih', await tunggu(() => teks('.uang.emas .besar') === 'Rp9.545.000') && teks('.uang.biru .besar') === 'Rp3.100.000');
+    klik('#menu [data-layar=riwayat]'); klik('.saring [data-id=bca2]'); cek('nama bank yang kembar ditulis sama nama orangnya, yang gak kembar tetap pendek', sama(qa('.saring button').map(teks), ['Semua', 'BCA Satu', 'Tunai Satu', 'BCA Dua', 'OCBC', 'Tunai Dua']) && /Belum ada transaksi BCA Dua di /.test(teks('#isi'))); klik('#menu [data-layar=beranda]');
+    klik('#menu .catat'); cek('dibuka lagi, yang terakhir dipakai kepilih duluan', sama(lihat('dari').slice(0, 2), ['Dompet Dua', 'Tunai']));
+    pilih('jenis', 'pindah'); klik('#lembar [name=kartu-dari][value=a1]'); klik('#lembar [name=kartu-ke][value=a2]'); isi('rp', '100000');
+    cek('pindah antar dompet dengan nama bank yang sama', /Saldo BCA Satu jadi ?Rp2\.550\.000 ?Saldo BCA Dua jadi ?Rp100\.000/.test(teks('.rincian')));
+    simpan(); await tunggu(() => tutup() && /Rp100\.000/.test(teks(baris('Pindah saldo')))); klik('#menu [data-layar=riwayat]');
+    const tempatnya = baris('Pindah saldo').querySelector('.sub'); cek('pindahnya kebaca jelas di Riwayat, gak kepotong', /^BCA Satu ke BCA Dua, /.test(teks(tempatnya)) && tempatnya.scrollWidth <= tempatnya.clientWidth);
+    klik(baris('Pindah saldo')); cek('transaksi lama dibuka, dompetnya sesuai', sama([lihat('dari'), lihat('ke')].map(x => x.slice(0, 2)), [['Dompet Satu', 'BCA'], ['Dompet Dua', 'BCA']]));
+    klik('[data-aksi=tanyaHapus]'); cek('hapus, saldo siapa yang balik ada namanya', /Saldo BCA Satu jadi Rp2\.650\.000\. Saldo BCA Dua jadi Rp0\./.test(teks('#lembar')));
+
+    await buka({akun: 'satu'}); klik('#menu .catat'); jari('#lembar [name=kartu-dari][value=a2]'); cek('isi dompetnya cuma satu, langsung kepilih', sama(lihat('dari'), ['Dompet Dua', 'OCBC', 'OCBC', false]));
+    pilih('jenis', 'pindah'); jari('#lembar [name=kartu-ke][value=a2]'); cek('gak ada bank lain buat tujuannya: dikasih tau, pilihannya tetap', /^Belum ada bank atau tunai yang bisa dipilih di Dompet Dua\./.test(teks('#lembar .awas')) && sama(lihat('ke').slice(0, 2), ['Dompet Satu', 'BCA']));
+    klik('#lembar [data-aksi=tutup]'); await tunggu(() => !q('#isi').inert); klik(baris('Transport')); pilih('jenis', 'masuk'); const belum = lihat('ke'); simpan();
+    cek('belum ada yang kepilih', sama(belum, ['', 'Pilih dompet', '', false]) && teks('#lembar .awas') === 'Pilih dompetnya dulu.');
+    klik('#lembar [data-aksi=tutup]'); await tunggu(() => !q('#isi').inert); klik('#menu [data-layar=trading]'); klik('#isi [data-jenis=payout]'); pilih('ke', ''); const tanpa = lihat('ke'); klik('#lembar [name=kartu-ke][value=a2]');
+    cek('"Jangan ubah saldo" gak nyalain dompet mana pun, dan bisa balik', sama([tanpa, lihat('ke')], [['', 'Jangan ubah saldo', 'Jangan ubah saldo', false], ['Dompet Dua', 'OCBC', 'OCBC,Jangan ubah saldo', false]]));
+  },
+
   async isian() {
     await buka({akun: 'satu'}); klik('#menu .catat'); simpan(); cek('nominal kosong', teks('#lembar .awas') === 'Isi nominalnya dulu.');
     isi('rp', '1.650.000,00'); cek('tempelan dari m-banking', q('#lembar [name=rp]').value === '1.650.000');

@@ -107,8 +107,9 @@ button.uang:active{scale:none;filter:brightness(1.06)}
 .baris .seni{grid-row:span 2;width:42px;height:42px;padding:9px;border:1.4px solid var(--garis);border-radius:14px;background:var(--putih)}
 .baris .nama{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .baris .uangnya{font-weight:600;text-align:right;white-space:nowrap}
-.baris .sub{font-size:13px;color:var(--pudar);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.baris .kanan{text-align:right}
+.baris .sub{font-size:13px;line-height:1.35;color:var(--pudar)}
+.baris .sub span{display:inline-block}
+.baris .kanan{text-align:right;white-space:nowrap}
 .baris:not(:has(.kanan)) .sub{grid-column:2/-1}
 .titik{display:inline-block;width:8px;height:8px;margin-right:5px;border-radius:50%;background:var(--p)}
 .kosong{padding:12px 0 4px;color:var(--pudar)}
@@ -216,8 +217,12 @@ nav .catat .ikon{color:#fff}
 .pilih{display:flex;padding:6px;border-radius:24px;background:var(--jalur)}
 .pilih label{position:relative;flex:1 1 auto;display:grid;place-items:center;height:36px;padding:0 6px;border-radius:18px;font-size:14.5px;font-weight:600;color:var(--abu);cursor:pointer}
 .pilih label:has(:checked){background:linear-gradient(#43A54E,#16801F 22%,#06770F);color:#fff}
-.pilih input,.opsi input,.ubin input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+/* appearance:none, soalnya radio bawaan browser bulat: pojok kotaknya gak ikut kena pencet */
+.pilih input,.opsi input,.ubin input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;appearance:none;cursor:pointer}
 label:has(>input[type=radio]:focus-visible){outline:2.5px solid var(--biru);outline-offset:2px}
+.orang{display:grid;grid-template-columns:32px minmax(0,1fr);align-items:center;gap:8px;margin:0 0 8px 4px;font-size:14px;color:var(--abu)}
+.orang label{font-size:14px;white-space:nowrap}
+.orang label:has(:checked){background:var(--p)}
 .isi-transaksi{position:relative;z-index:1;container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .sumber{border:1.4px solid var(--garis);border-radius:17px;background:linear-gradient(#fff,#FAFBFD);overflow:hidden}
 .sumber summary,.opsi label{position:relative;display:grid;grid-template-columns:38px minmax(0,1fr) 34px;column-gap:12px;align-items:center;padding:11px 12px;cursor:pointer;list-style:none}
