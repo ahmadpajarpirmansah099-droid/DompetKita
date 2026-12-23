@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://zqtrfnmstwmudeqgfsms.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="robots" content="noindex">
+<title>DompetKita</title>
+<link rel="stylesheet" href="gaya.css">
+<script src="vendor/supabase.js" defer></script>
+<script type="module" src="aplikasi.js"></script>
+</head>
+<body>
+<svg id="gambar" width="0" height="0" aria-hidden="true" style="position:absolute"></svg>
+<div class="hp" id="hp">
+  <main id="isi" tabindex="-1"></main>
+  <nav id="menu" aria-label="Menu utama" hidden></nav>
+  <div class="tirai" data-aksi="tutup"></div>
+  <section class="lembar" id="lembar" role="dialog" aria-modal="true" aria-labelledby="judul" tabindex="-1" inert></section>
+  <p class="pesan" id="pesan" role="status"></p>
+</div>
+</body>
+</html>

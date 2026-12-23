@@ -24,3 +24,12 @@ const sampai = jumlah => ({
 export const contoh = () => sampai(9);
 export const awal = () => sampai(3);            // baru tiga saldo awal
 export const sebelumTrading = () => sampai(7);  // tanpa deposit dan payout
+
+// Akun server contoh: satu@contoh.test, dua@contoh.test, dan asing@contoh.test yang bukan anggota
+export const PASSWORD = 'contoh-aja';
+
+// Khusus browser: sesi masuknya langsung ditaruh di simpanan HP, biar gak usah ngetik
+export async function masukSebagai(akun, jam = Date.now()) {
+  const sesi = await (await fetch('/auth/v1/token?grant_type=password', {method: 'POST', body: JSON.stringify({email: akun + '@contoh.test', password: PASSWORD})})).json();
+  localStorage.setItem('dompetkita-auth-token', JSON.stringify({...sesi, expires_at: Math.floor(jam / 1000) + sesi.expires_in}));
+}

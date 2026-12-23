@@ -1,0 +1,7 @@
+PlusJakartaSans.ttf
+Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)
+
+Caladea-Bold.ttf
+Copyright 2012 The Caladea Project Authors (https://github.com/huertatipografica/Caladea)
+
+Dua-duanya pakai SIL Open Font License 1.1: https://scripts.sil.org/OFL
