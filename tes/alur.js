@@ -114,6 +114,16 @@ const tes = {
     cek('gagal nyegarin, data lama tetap tampil', await tunggu(() => teks('#pesan') === 'Gak nyambung. Ini data terakhir.') && teks('.saldo-angka .besar') === 'Rp12.770.000');
   },
 
+  // semenit jadi 3 detik di sini, dan balik() sengaja gak dipanggil
+  async menit() {
+    await buka({akun: 'satu', lekas: true}); const tambahan = contoh(); tambahan.transaksi.push({...tambahan.transaksi[5], id: 'baru', rp: 100000});
+    klik('.uang.emas'); const badan = q('#lembar .badan'); await tidur(4000); cek('datanya sama, popup kartu gak digambar ulang', badan.isConnected);
+    await server({data: tambahan}); cek('dicatat di HP lain, muncul sendiri tanpa disentuh', await tunggu(() => teks('#lembar .uang .besar') === 'Rp9.670.000' && teks('.saldo-angka .besar') === 'Rp12.770.000'));
+    klik('#lembar [data-aksi=tutup]'); await server({mode: 'putus'}); await tidur(4000); cek('sinyal putus, diam aja dan data lama tetap tampil', !teks('#pesan') && teks('.saldo-angka .besar') === 'Rp12.770.000');
+    await server({mode: 'normal', data: contoh()}); cek('sinyalnya balik, nyegarin lagi', await tunggu(() => teks('.saldo-angka .besar') === 'Rp12.670.000'));
+    Object.defineProperty(w.document, 'visibilityState', {value: 'hidden'}); await server({data: tambahan}); await tidur(4000); cek('layarnya gak kelihatan, gak nyegarin', teks('.saldo-angka .besar') === 'Rp12.670.000');
+  },
+
   async dompet() {
     await buka({akun: 'satu'}); klik('.uang.emas'); klik('[data-aksi=tambah]'); isi('nama', 'ocbc'); simpan();
     cek('nama kembar ditolak', teks('#lembar .awas') === 'ocbc udah ada di Dompet Dua. Pakai nama lain.');

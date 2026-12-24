@@ -103,9 +103,10 @@ async function ambilData() {
   const ini = ++diminta, tadi = belumPasti, data = await db.muat();
   if (!data.saya) throw Object.assign(new Error('Akun ini gak punya akses ke DompetKita.'), {status: 403});
   if (ini < terpasang) return;  // balasan yang telat gak boleh nimpa yang lebih baru
+  const beda = JSON.stringify(data) !== JSON.stringify(k.data);
   terpasang = ini; k.data = data; basi = false; gambar();
   if (tadi && tadi === belumPasti) { belumPasti = null; if (transaksi(tadi)) pesan('Catatan yang tadi ternyata udah kesimpan.'); }
-  if (kartu && naik()) bukaKartu(kartu.pemilik, kartu.atur);  // form yang lagi diisi gak disentuh
+  if (beda && kartu && naik()) bukaKartu(kartu.pemilik, kartu.atur);  // form yang lagi diisi gak disentuh
 }
 // true kalau data barunya keambil. Kalau gagal, data lama tetap tampil. Kalau keburu keluar, diam aja
 async function segarkanData(gagal) {
@@ -327,6 +328,15 @@ $('#hp').addEventListener('input', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && naik()) tutupLembar(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && k.data) segarkanData(); });
 window.addEventListener('online', cekUlang);
+// Tiap menit selama layarnya kelihatan. Gagal pun diam aja, soalnya semenit lagi dicoba lagi
+// shortcut: tiap kali ngambil semua catatan, ambil yang berubah aja kalau jatah data Supabase-nya mulai mepet
+function tiapMenit() {
+  setTimeout(async () => {
+    if (document.visibilityState === 'visible' && k.data) await ambilData().catch(() => { basi = true; });
+    tiapMenit();
+  }, 60000);
+}
+tiapMenit();
 
 // Tinggi aplikasinya ikut bagian layar yang kelihatan, jadi Simpan tetap di atas keyboard HP. Buat iPhone, yang gak kenal
 // interactive-widget dan suka ngegeser halamannya sendiri waktu keyboard-nya kebuka.
