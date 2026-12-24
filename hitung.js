@@ -60,6 +60,32 @@ export function bacaDolar(teks) {
   return +`${utuh.replace(/\D/g, '').slice(0, 10) || 0}.${sen}`;
 }
 
+// Buat angka yang gak pernah sampai ribuan (persen, harga pair), jadi titik dan koma sama-sama desimal: 156.250 = 156,25
+export const bacaDesimal = teks => +teks.replace(/[^\d.,]/g, '').replace(',', '.') || 0;
+
+// ---------- kalkulator lot ----------
+// 1 lot emas = 100 oz, 1 lot forex = 100.000 unit. 1 pip emas = 0,1, walaupun ada broker yang nyebut 0,01 itu 1 pip
+// shortcut: pair kayak EURGBP belum ada, soalnya harganya dikali bukan dibagi. Tambahin kalau dipakai
+export const PAIR = ['XAUUSD', 'EURUSD', 'GBPUSD', 'AUDUSD', 'NZDUSD', 'USDJPY', 'USDCAD', 'USDCHF', 'EURJPY', 'GBPJPY'];
+export const ukuranPip = pair => pair === 'XAUUSD' ? .1 : pair.endsWith('JPY') ? .01 : .0001;
+// ruginya keluar dalam mata uang di ujung nama pair-nya. Kalau bukan USD, butuh harga ini buat jadi dolar
+export const pairKurs = pair => pair.endsWith('USD') ? '' : 'USD' + pair.slice(3);
+const KURS = {USDJPY: [50, 500, '156,25'], USDCAD: [.5, 3, '1,37'], USDCHF: [.3, 3, '0,81']};  // batas wajar buat nangkep koma yang kelewat
+
+// null kalau udah bisa dihitung
+export function cekLot({pair, akun, risiko, sl, kurs}) {
+  if (!akun || !risiko || !sl) return 'Isi ukuran akun, risiko, dan stop loss. Lotnya langsung keluar di sini.';
+  if (risiko > 100) return 'Risikonya paling besar 100%.';
+  const [min, maks, contoh] = KURS[pairKurs(pair)] ?? [];
+  return kurs < min || kurs > maks ? `Isi harga ${pairKurs(pair)} sekarang, misalnya ${contoh}.` : null;
+}
+// perLot = rugi 1 lot kalau kena stop loss, dalam dolar. Lotnya dibuletin ke bawah, biar ruginya gak lewat batas
+export function hitungLot({pair, akun, risiko, sl, kurs}) {
+  const perLot = sl * ukuranPip(pair) * (pair === 'XAUUSD' ? 100 : 100000) / (pairKurs(pair) ? kurs : 1);
+  const lot = Math.floor(akun * risiko / 100 / perLot * 100 + 1e-6) / 100;  // 1e-6: tanpa ini 0,29 bisa kebaca 0,28999
+  return {lot, rugi: lot * perLot, perLot};
+}
+
 // ---------- pesan ----------
 // null kalau udah lengkap. isian = nama kolom yang perlu difokusin
 export function cekIsian(x, hariIni) {

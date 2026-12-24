@@ -1,8 +1,8 @@
 // Keadaan aplikasi, sentuhan, dan urutan kerjanya
 import * as db from './data.js';
-import {BAGIAN, NAMA_JENIS, angka, bacaDolar, bacaRupiah, cekIsian, csv, dompetAktif, geserBulan, hariIni, namaKembar, saldo} from './hitung.js';
+import {BAGIAN, NAMA_JENIS, angka, bacaDesimal, bacaDolar, bacaRupiah, cekIsian, csv, dompetAktif, geserBulan, hariIni, namaKembar, pairKurs, saldo, ukuranPip} from './hitung.js';
 import {GAMBAR} from './ikon.js';
-import {barisDompet, bentuk, halaman, isiAwas, layarGagal, layarMasuk, layarMemuat, lebarAngka, lembar, menu, rincian, sebut} from './tampilan.js';
+import {barisDompet, bentuk, halaman, hasilLot, isiAwas, layarGagal, layarMasuk, layarMemuat, lebarAngka, lembar, menu, rincian, sebut} from './tampilan.js';
 
 const $ = sel => document.querySelector(sel);
 const k = {layar: 'beranda', bulan: '', saring: '', tutupMata: localStorage.getItem('dompetkita-mata') === '1', terakhir: localStorage.getItem('dompetkita-terakhir'), get hariIni() { return hariIni(); }, get kepasang() { return matchMedia('(display-mode:standalone)').matches; }, data: null};
@@ -218,6 +218,17 @@ function rapikan(el) {
   el.setSelectionRange(i, i);
 }
 
+// ---------- kalkulator lot ----------
+// dipanggil waktu dibuka dan tiap isinya berubah. Gak ada yang dikirim ke server, isian yang jarang ganti cuma diingat di HP ini
+function segarkanLot(f) {
+  const pair = f.pair.value, kurs = pairKurs(pair), judulKurs = f.kurs.previousElementSibling, judul = `Harga ${kurs} sekarang`;
+  f.sl.previousElementSibling.textContent = `Stop loss dalam pip (1 pip = ${String(ukuranPip(pair)).replace('.', ',')})`;
+  if (judulKurs.textContent !== judul) { judulKurs.textContent = judul; f.kurs.value = ''; }  // harga USDCAD jangan sampai kepakai buat USDCHF
+  f.kurs.parentElement.hidden = !kurs;
+  f.querySelector('.hasil').innerHTML = hasilLot({pair, akun: bacaRupiah(f.akun.value), risiko: bacaDesimal(f.risiko.value), sl: bacaDolar(f.sl.value), kurs: bacaDesimal(f.kurs.value)});
+  localStorage.setItem('dompetkita-lot', JSON.stringify({pair, akun: f.akun.value, risiko: f.risiko.value}));
+}
+
 const kirim = {
   masuk(f) {
     const email = f.email.value.trim(), password = f.password.value;
@@ -288,6 +299,8 @@ const aksi = {
   hapusDompet({id}) { bukaLembar(lembar.hapusDompet(k, id)); },
   hapusDompetYa({id}) { const d = dompet(id); simpan($('#lembar .kaki'), () => db.hapusDompet(id), `${d.nama} dihapus`, d.pemilik, 'Menghapus…'); },
 
+  lot() { bukaLembar(lembar.lot(JSON.parse(localStorage.getItem('dompetkita-lot') ?? '{}'))); segarkanLot($('#lembar form')); },
+
   // tawarannya cuma sekali pakai. Kalau gak ada atau gagal muncul, ditunjukin caranya. 'standalone' cuma ada di iPhone dan iPad
   async pasang() {
     const t = tawaran; tawaran = null;
@@ -323,7 +336,7 @@ $('#hp').addEventListener('submit', e => { e.preventDefault(); kirim[e.target.da
 $('#hp').addEventListener('input', e => {
   const el = e.target, f = el.form;
   if (el.matches('[data-uang]')) rapikan(el);
-  if (el.matches('.orang input')) gantiDompet(el); else if (f?.dataset.form === 'catat') segarkanForm(f); else if (f) awas(f, '');
+  if (el.matches('.orang input')) gantiDompet(el); else if (f?.dataset.form === 'catat') segarkanForm(f); else if (f?.dataset.form === 'lot') segarkanLot(f); else if (f) awas(f, '');
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && naik()) tutupLembar(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && k.data) segarkanData(); });
@@ -337,6 +350,37 @@ function tiapMenit() {
   }, 60000);
 }
 tiapMenit();
+
+// ---------- tarik ke bawah buat refresh ----------
+// Cuma dari posisi paling atas dan pakai satu jari. Gerakannya cuma dibaca, gak ditahan, jadi gulungan halamannya tetap kayak biasa
+const SIAP = 60;  // sama dengan jari turun 120 px
+let awalTarik = null, ditarik = 0;
+const nyegarin = () => $('#tarik').classList.contains('jalan');
+function tarik(n) { ditarik = n; $('#tarik').style.setProperty('--tarik', n); }
+$('#isi').addEventListener('touchstart', e => {
+  if (nyegarin()) return;
+  tarik(0); awalTarik = k.data && e.touches.length === 1 && $('#isi').scrollTop <= 0 ? {x: e.touches[0].clientX, y: e.touches[0].clientY} : null;
+}, {passive: true});
+$('#isi').addEventListener('touchmove', e => {
+  if (!awalTarik) return;
+  const x = Math.abs(e.touches[0].clientX - awalTarik.x), y = e.touches[0].clientY - awalTarik.y;
+  if (!ditarik && Math.max(x, Math.abs(y)) < 10) return;  // arahnya belum ketauan
+  if (e.touches.length > 1 || $('#isi').scrollTop > 0 || (!ditarik && x > y)) { awalTarik = null; return tarik(0); }
+  tarik(Math.min(90, Math.max(0, y / 2)));
+}, {passive: true});
+async function lepas(e) {
+  if (!awalTarik) return;
+  const jadi = e.type === 'touchend' && ditarik >= SIAP;
+  awalTarik = null;
+  if (jadi) {
+    $('#tarik').classList.add('jalan'); tarik(SIAP);
+    await Promise.all([segarkanData(), new Promise(r => setTimeout(r, 600))]);  // secepat apa pun sinyalnya, putarannya sempat kelihatan
+    $('#tarik').classList.remove('jalan');
+  }
+  tarik(0);
+}
+$('#isi').addEventListener('touchend', lepas);
+$('#isi').addEventListener('touchcancel', lepas);
 
 // Tinggi aplikasinya ikut bagian layar yang kelihatan, jadi Simpan tetap di atas keyboard HP. Buat iPhone, yang gak kenal
 // interactive-widget dan suka ngegeser halamannya sendiri waktu keyboard-nya kebuka.

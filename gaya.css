@@ -14,6 +14,7 @@
 
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
+html,body{overscroll-behavior:contain}  /* tanpa ini Chrome di HP ikut muat ulang satu halaman waktu layarnya ditarik */
 body{display:grid;justify-content:center;background:#D9DDE3;color:var(--tinta);font:400 15px/1.4 var(--teks);word-spacing:.07em}
 button,input{font:inherit;color:inherit;letter-spacing:inherit;word-spacing:inherit}
 button{border:0;background:none;padding:0;text-align:inherit;cursor:pointer;transition:scale .12s}
@@ -178,6 +179,12 @@ nav [aria-current=page] .ikon{color:var(--cyan);fill:currentColor}
 nav .catat .alas{width:64px;height:45px;border-radius:23px;background:linear-gradient(#2B90C9,#53B1E4);box-shadow:inset 0 0 0 1.6px #2279AC,inset 0 3px 2px -1px #ffffff73,0 0 0 6px #E8EAED,0 0 0 7px #fff}
 nav .catat .ikon{color:#fff}
 
+/* tarik ke bawah buat refresh. --tarik = seberapa jauh ditarik, diatur di aplikasi.js */
+.tarik{position:absolute;z-index:2;top:calc(var(--atas) - 48px);left:50%;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;background:#fff;box-shadow:0 2px 9px #1E284047;color:var(--biru);opacity:calc(var(--tarik,0)/30);translate:-50% calc(var(--tarik,0)*1px);transition:translate .12s,opacity .12s;pointer-events:none}
+.tarik .ikon{rotate:calc(var(--tarik,0)*4deg)}
+@media (prefers-reduced-motion:no-preference){.tarik.jalan .ikon{animation:putar .8s linear infinite}}
+@keyframes putar{to{rotate:600deg}}
+
 /* lembar yang naik dari bawah */
 .tirai{position:absolute;inset:0;z-index:3;background:#0E1A26A6;opacity:0;pointer-events:none;transition:opacity .2s}
 .lembar{position:absolute;z-index:4;inset:auto 0 0;max-height:94%;display:flex;flex-direction:column;background:var(--latar);border-radius:28px 28px 0 0;overflow:hidden;outline:0;transform:translateY(102%);visibility:hidden;transition:transform .3s cubic-bezier(.2,.8,.2,1),visibility 0s .3s}
@@ -249,15 +256,16 @@ label:has(>input[type=radio]:focus-visible){outline:2.5px solid var(--biru);outl
 .nominal .ikon{position:absolute;right:14px;width:18px;height:18px;color:var(--hijau)}
 ::placeholder{color:#6B737D;opacity:1}
 .nominal ::placeholder{color:#7A828C}
-.rincian{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;padding:0 6px 2px}
+.rincian{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:5px 12px;padding:0 6px 2px}
 .rincian dt{color:var(--abu)}
 .rincian dd{font-weight:600;text-align:right}
 .rincian .minus{color:var(--merah)}
 .rincian:empty{display:none}
 .isian{display:grid;gap:5px;min-width:0;font-size:13.5px;color:var(--abu)}
-.isian input,.selip label{height:46px;border:1.4px solid var(--garis);border-radius:15px;background:var(--putih)}
-.isian input{width:100%;min-width:0;padding:0 13px;font-size:16px;color:var(--tinta)}
-.isian input:focus,.selip label:focus-within{outline:0;border-color:#5DB868;box-shadow:0 0 0 3px #5DB86833}
+.isian input,.isian select,.selip label{height:46px;border:1.4px solid var(--garis);border-radius:15px;background:var(--putih)}
+.isian input,.isian select{width:100%;min-width:0;padding:0 13px;font-family:inherit;font-size:16px;color:var(--tinta)}
+.isian select{appearance:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23454B53' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E") right 14px center/16px no-repeat,var(--putih);cursor:pointer}
+.isian input:focus,.isian select:focus,.selip label:focus-within{outline:0;border-color:#5DB868;box-shadow:0 0 0 3px #5DB86833}
 .kategori .ubin{gap:4px;cursor:pointer}
 .kategori .seni{height:48px;padding:10px 0;border-radius:16px}
 .kategori .ubin:has(:checked){font-weight:600;color:var(--hijau)}

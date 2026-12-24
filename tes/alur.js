@@ -281,6 +281,37 @@ const tes = {
     cek('"Jangan ubah saldo" dan nama prop firm', sama(await S(), [2650000, 450000, 9570000]) && teks('.uang.trading .besar') === '+Rp3.870.000' && /Payout Prop A/.test(teks('#isi .baris')));
   },
 
+  async lot() {
+    await buka({akun: 'satu'}); klik('#menu [data-layar=trading]'); klik('[data-aksi=lot]');
+    const hasil = () => teks('#lembar .hasil'), butuhKurs = () => !q('#lembar [name=kurs]').closest('label').hidden, nilai = nama => q(`#lembar [name=${nama}]`).value;
+    cek('kalkulator lot nunggu diisi', /^Isi ukuran akun/.test(hasil()) && nilai('pair') === 'XAUUSD' && !butuhKurs() && /1 pip = 0,1\)/.test(teks('#lembar')));
+    isi('akun', '50000'); isi('risiko', '1'); isi('sl', '50'); cek('lot emas', nilai('akun') === '50.000' && hasil() === 'Lot1,00Rugi kalau kena stop loss$500 (1%) Stop loss 50 pipharga gerak 5');
+    isi('pair', 'GBPJPY'); cek('pair yang ujungnya bukan USD minta harga dolarnya', hasil() === 'Isi harga USDJPY sekarang, misalnya 156,25.' && butuhKurs() && /1 pip = 0,01\)/.test(teks('#lembar')));
+    isi('kurs', '156.250'); cek('lot GBPJPY', hasil() === 'Lot1,56Rugi kalau kena stop loss$499,2 (1%) Stop loss 50 pipharga gerak 0,5');
+    isi('pair', 'USDCAD'); isi('kurs', '1,25'); const cad = hasil(); isi('pair', 'USDCHF'); cek('ganti pair, harga pair yang tadi gak kepakai', /^Lot1,25/.test(cad) && !nilai('kurs') && hasil() === 'Isi harga USDCHF sekarang, misalnya 0,81.');
+    isi('pair', 'EURUSD'); isi('akun', '100'); cek('risikonya kekecilan', !butuhKurs() && hasil() === 'Risikonya kekecilan buat stop loss segini. Lot paling kecil (0,01) aja udah rugi $5 kalau kena.');
+    isi('akun', '25000'); isi('risiko', '0,5'); klik('#lembar [data-aksi=tutup]'); await tunggu(() => !q('#isi').inert); klik('[data-aksi=lot]');
+    cek('pair, akun, dan risikonya diingat, stop loss sama harganya gak', nilai('pair') === 'EURUSD' && nilai('akun') === '25.000' && nilai('risiko') === '0,5' && !nilai('sl') && !nilai('kurs') && w.document.activeElement.name === 'sl');
+    F.style.height = '300px'; cek('keyboard kebuka, isian sama hasilnya tetap kelihatan', await tunggu(() => atas('#lembar [name=sl]') >= 0 && bawah('#lembar [name=sl]') <= atas('#lembar .hasil') && bawah('#lembar .hasil') <= 301)); F.style.height = '640px';
+    cek('gak ada yang kekirim ke database', (await server({})).kirim === 0);
+  },
+
+  async tarik() {
+    await buka({akun: 'satu'}); const tambahan = contoh(); tambahan.transaksi.push({...tambahan.transaksi[5], id: 'baru', rp: 100000}); await server({data: tambahan});
+    const jari = (jenis, ...titik) => q('#isi').firstElementChild.dispatchEvent(new w.TouchEvent(jenis, {bubbles: true, touches: titik.map(([x, y], i) => new w.Touch({identifier: i, target: q('#isi'), clientX: x, clientY: y}))}));
+    // geser satu jari sejauh x ke samping dan y ke bawah, terus dilepas. Hasilnya: lagi nyegarin atau gak
+    const geser = (x, y, akhir = 'touchend') => { jari('touchstart', [180, 200]); for (const n of [.25, .5, .75, 1]) jari('touchmove', [180 + x * n, 200 + y * n]); jari(akhir); return q('#tarik').classList.contains('jalan'); };
+    const diam = () => q('#tarik').style.getPropertyValue('--tarik') === '0';
+    cek('ditarik sedikit, gak jadi', !geser(0, 60) && diam());
+    cek('digeser ke samping atau ke atas, gak kehitung', !geser(200, 150) && !geser(0, -200) && diam());
+    cek('dibatalin HP-nya, gak jadi', !geser(0, 200, 'touchcancel') && diam());
+    jari('touchstart', [100, 200]); jari('touchmove', [100, 380]); jari('touchstart', [100, 380], [200, 380]); jari('touchmove', [100, 400], [200, 400]); jari('touchend'); cek('dua jari, gak kehitung', !q('#tarik').classList.contains('jalan') && diam());
+    q('#isi').scrollTop = 80; cek('lagi digeser di tengah halaman, gak kehitung', !geser(0, 200) && teks('.saldo-angka .besar') === 'Rp12.670.000'); q('#isi').scrollTop = 0;
+    cek('ditarik dari paling atas, nyegarin', geser(0, 200) && await tunggu(() => teks('.saldo-angka .besar') === 'Rp12.770.000') && await tunggu(() => !q('#tarik').classList.contains('jalan') && diam()));
+    klik('#menu [data-layar=riwayat]'); await server({mode: 'putus'}); cek('sinyal putus, dikasih tau', geser(0, 200) && await tunggu(() => teks('#pesan') === 'Gak nyambung. Ini data terakhir.') && await tunggu(diam));
+    await server({mode: 'normal'}); cek('bisa ditarik lagi', geser(0, 200));
+  },
+
   async riwayat() {
     await buka({akun: 'satu'}); klik('.bulan-ini');
     cek('Desember', teks('.bulan .besar') === 'Rp200.000' && /Masuk Rp1\.000\.000/.test(teks('.bulan')) && sama(qa('.kat li small').map(teks), ['Rp150.000', 'Rp50.000']) && sama(qa('.persen').map(teks), ['75%', '25%']));

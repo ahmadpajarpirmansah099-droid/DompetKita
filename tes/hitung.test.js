@@ -41,6 +41,24 @@ test('nominal ketikan dan tempelan', () => {
   for (const [teks, n] of [['100', 100], ['100,5', 100.5], ['1.250,75', 1250.75], ['1,250.75', 1250.75], ['1,099', 1099], ['54.9', 54.9], ['', 0], ['abc', 0]])
     sama(h.bacaDolar(teks), n, teks);
 });
+test('kalkulator lot', () => {
+  const lot = (pair, akun, risiko, sl, kurs) => { const {lot, rugi} = h.hitungLot({pair, akun, risiko, sl, kurs}); return [lot, +rugi.toFixed(2)]; };
+  sama(lot('XAUUSD', 50000, 1, 50), [1, 500]);              // 50 pip = $5 x 100 oz
+  sama(lot('EURUSD', 10000, .5, 20), [.25, 50]);            // $10 per pip per lot
+  sama(lot('USDJPY', 100000, 1, 25, 156.25), [6.25, 1000]); // 1.000 yen per pip per lot, dibagi harga USDJPY
+  sama(lot('GBPJPY', 100000, 1, 25, 156.25), [6.25, 1000]);
+  sama(lot('USDCAD', 10000, 1, 40, 1.25), [.31, 99.2]);
+  sama(lot('EURUSD', 10000, 1, 30), [.33, 99]);             // dibuletin ke bawah, biar ruginya gak pernah lewat batas
+  sama(lot('EURUSD', 2900, 1, 10), [.29, 29]);              // 0,29 gak boleh jadi 0,28 gara-gara hitungan desimal
+  sama(lot('EURUSD', 100, 1, 50), [0, 0]);
+});
+test('isian kalkulator lot', () => {
+  const x = {pair: 'GBPJPY', akun: 50000, risiko: 1, sl: 50, kurs: 156.25};
+  const lengkapi = 'Isi ukuran akun, risiko, dan stop loss. Lotnya langsung keluar di sini.', harga = 'Isi harga USDJPY sekarang, misalnya 156,25.';
+  sama([{}, {akun: 0}, {risiko: 0}, {sl: 0}, {risiko: 101}, {kurs: 0}, {kurs: 1.56}, {kurs: 156250}, {pair: 'XAUUSD', kurs: 0}].map(ubah => h.cekLot({...x, ...ubah})),
+    [null, lengkapi, lengkapi, lengkapi, 'Risikonya paling besar 100%.', harga, harga, harga, null]);
+  for (const [teks, n] of [['156.250', 156.25], ['156,25', 156.25], ['0.5', .5], ['1,37250', 1.3725], ['', 0], ['1,2,3', 0]]) sama(h.bacaDesimal(teks), n, teks);
+});
 test('tulisan uang', () => sama([h.rupiah(25000), h.rupiah(-50000), h.rupiah(5070000, true), h.rupiah(0, true), h.dolar(100.5)],
   ['Rp25.000', '−Rp50.000', '+Rp5.070.000', 'Rp0', '$100,5']));
 test('dompet', () => {
