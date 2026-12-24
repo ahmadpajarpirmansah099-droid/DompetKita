@@ -1,5 +1,5 @@
 // Ngubah keadaan jadi HTML. Gak nyimpan apa-apa dan gak nyentuh halamannya langsung.
-// k = {layar, bulan, saring, tutupMata, terakhir, hariIni, data}, isi data-nya dijelasin di hitung.js
+// k = {layar, bulan, saring, tutupMata, terakhir, hariIni, kepasang, data}, isi data-nya dijelasin di hitung.js
 import {BAGIAN, KATEGORI, NAMA_JENIS, angka, dolar, dompetAktif, dompetAwal, namaKembar, ringkasan, rupiah, saldo, saldoKartu, trading, urut} from './hitung.js';
 import {LOGO, SAKU, hias, ikon, seni} from './ikon.js';
 
@@ -126,7 +126,7 @@ export const halaman = {
     const pilihan = (aksi, gambar, judul, ket) => `<button class="menu-profil" data-aksi="${aksi}">${ikon(gambar)}<span>${judul}<small>${ket}</small></span>${ikon('kanan', 'kecil')}</button>`;
     return `<header class="atas"><h1>Profil</h1></header>
     <div class="lantai"><section class="kartu akun"><span class="muka">${huruf(nama)}</span>${esc(nama)}<small>Akun yang lagi masuk di HP ini</small></section>
-      <section class="kartu">${pilihan('unduh', 'unduh', 'Unduh salinan data', 'Satu berkas CSV, bisa dibuka di Google Sheets')}${pilihan('tanyaKeluar', 'akhiri', 'Keluar', 'Perlu password lagi buat masuk')}</section></div>`;
+      <section class="kartu">${k.kepasang ? '' : pilihan('pasang', 'hp', 'Download aplikasi', 'Pasang di layar utama HP ini')}${pilihan('unduh', 'unduh', 'Unduh salinan data', 'Satu berkas CSV, bisa dibuka di Google Sheets')}${pilihan('tanyaKeluar', 'akhiri', 'Keluar', 'Perlu password lagi buat masuk')}</section></div>`;
   },
 };
 
@@ -221,6 +221,15 @@ export const lembar = {
     return `${kepala(`Hapus ${namaTransaksi(x)}?`)}<div class="badan"><p>Transaksi ${rp(k, x.rp)} tanggal ${tgl(x.tgl)} bakal hilang. ${[x.dari, x.ke].filter(Boolean).map(d => `Saldo ${esc(sebut(k, cari(k, d)))} jadi ${rp(k, saldo(nanti, d))}.`).join(' ')}</p></div>
       ${kaki(`<button class="bahaya" data-aksi="hapusYa" data-id="${id}">Hapus transaksi</button><button class="kedua" data-aksi="tutup">Batal</button>`)}`;
   },
+  // buat browser yang gak nawarin sendiri: iPhone, atau tawarannya belum siap
+  pasang: iPhone => `${kepala('Download aplikasi')}<div class="badan"><ol class="kartu langkah">${(iPhone ? [
+    `Pencet ${ikon('bagikan')} <b>Bagikan</b>. Kalau gak kelihatan, pencet titik tiga di sebelah alamatnya dulu.`,
+    'Geser ke bawah, pilih <b>Tambah ke Layar Utama</b> (Add to Home Screen).',
+    'Pencet <b>Tambah</b>, buka DompetKita dari ikonnya, terus masuk sekali lagi.'] : [
+    `Di Chrome, pencet titik tiga ${ikon('titik3')} di sebelah alamatnya.`,
+    'Pilih <b>Instal dan buat pintasan</b> atau <b>Tambahkan ke layar utama</b>.',
+    'Pencet <b>Instal</b>, terus buka DompetKita dari ikonnya.']).map(x => `<li>${x}</li>`).join('')}</ol>
+    <p>Kalau ikonnya udah ada di layar utama, berarti udah kepasang.</p></div>`,
   tanyaKeluar: () => `${kepala('Keluar dari DompetKita?')}<div class="badan"><p>Catatannya tetap aman. Buat masuk lagi di HP ini perlu email dan password.</p></div>
     ${kaki('<button class="bahaya" data-aksi="keluar">Keluar</button><button class="kedua" data-aksi="tutup">Batal</button>')}`,
 };

@@ -311,10 +311,19 @@ const tes = {
     await buka({akun: 'satu'}); const warna = () => q('meta[name=theme-color]').content, a = warna();
     klik('#menu [data-layar=profil]'); cek('nama akun', /^S ?Satu/.test(teks('.akun'))); cek('warna status bar ikut halaman', a === '#0B5987' && warna() === '#EEEFF3');
 
+    // tawaran pasang dari browsernya ditiru, soalnya di dalam iframe gak pernah muncul
+    let nawarin = 0; const pasang = () => klik('[data-aksi=pasang]'), tutupLagi = () => klik('#lembar [data-aksi=tutup]');
+    const tawar = prompt => { const e = Object.assign(new w.Event('beforeinstallprompt', {cancelable: true}), {prompt}); w.dispatchEvent(e); return e.defaultPrevented; };
+    const ditahan = tawar(async () => { nawarin++; }); pasang(); cek('Download aplikasi munculin tawaran pasang dari HP-nya', ditahan && nawarin === 1 && tutup());
+    pasang(); cek('tawarannya cuma sekali pakai, sesudah itu ditunjukin caranya di Chrome', nawarin === 1 && teks('#judul') === 'Download aplikasi' && /titik tiga.*Instal/.test(teks('#lembar'))); tutupLagi();
+    tawar(async () => { throw Error('gagal'); }); pasang(); cek('tawarannya gagal muncul, caranya tetap ditunjukin', await tunggu(() => !tutup())); tutupLagi();
+    w.navigator.standalone = false; pasang(); cek('di iPhone lewat Bagikan, terus masuk sekali lagi', /Bagikan.*Tambah ke Layar Utama.*masuk sekali lagi/.test(teks('#lembar'))); tutupLagi();
+
     let berkas, nama, dibagi; w.URL.createObjectURL = b => (berkas = b, '#'); w.HTMLAnchorElement.prototype.click = function () { nama = this.download; };  // biar gak beneran ngunduh
     klik('[data-aksi=unduh]'); cek('salinan data', nama === 'dompetkita-2026-12-23.csv' && (await berkas.text()).split('\r\n').length === 10);
     w.matchMedia = () => ({matches: true}); w.navigator.canShare = () => true; w.navigator.share = async x => { dibagi = x.files[0].name; };
     klik('[data-aksi=unduh]'); cek('di HP salinannya lewat menu bagikan', dibagi === 'dompetkita-2026-12-23.csv');
+    klik('#menu [data-layar=profil]'); cek('di aplikasi yang udah kepasang, tombol download-nya gak ada', q('[data-aksi=unduh]') && !q('[data-aksi=pasang]'));
 
     klik('[data-aksi=tanyaKeluar]'); cek('keluar ditanya dulu', teks('#judul') === 'Keluar dari DompetKita?');
     await server({mode: 'lambat'}); let nongol = false; new w.MutationObserver(() => { nongol ||= !q('#menu').hidden; }).observe(q('#menu'), {attributes: true});

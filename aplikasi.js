@@ -5,7 +5,7 @@ import {GAMBAR} from './ikon.js';
 import {barisDompet, bentuk, halaman, isiAwas, layarGagal, layarMasuk, layarMemuat, lebarAngka, lembar, menu, rincian, sebut} from './tampilan.js';
 
 const $ = sel => document.querySelector(sel);
-const k = {layar: 'beranda', bulan: '', saring: '', tutupMata: localStorage.getItem('dompetkita-mata') === '1', terakhir: localStorage.getItem('dompetkita-terakhir'), get hariIni() { return hariIni(); }, data: null};
+const k = {layar: 'beranda', bulan: '', saring: '', tutupMata: localStorage.getItem('dompetkita-mata') === '1', terakhir: localStorage.getItem('dompetkita-terakhir'), get hariIni() { return hariIni(); }, get kepasang() { return matchMedia('(display-mode:standalone)').matches; }, data: null};
 const dompet = id => k.data.dompet.find(d => d.id === id), transaksi = id => k.data.transaksi.find(x => x.id === id);
 
 // ---------- halaman ----------
@@ -250,6 +250,10 @@ const kirim = {
   },
 };
 
+// Android dan laptop nawarin masang aplikasinya. Tawarannya ditahan sampai tombol Download aplikasi dipencet
+let tawaran;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); tawaran = e; });
+
 const aksi = {
   // sambungannya dites dulu. Kalau langsung muat ulang waktu masih putus, yang muncul halaman galat browser
   async cobaLagi(_, tombol) {
@@ -283,6 +287,12 @@ const aksi = {
   hapusDompet({id}) { bukaLembar(lembar.hapusDompet(k, id)); },
   hapusDompetYa({id}) { const d = dompet(id); simpan($('#lembar .kaki'), () => db.hapusDompet(id), `${d.nama} dihapus`, d.pemilik, 'Menghapus…'); },
 
+  // tawarannya cuma sekali pakai. Kalau gak ada atau gagal muncul, ditunjukin caranya. 'standalone' cuma ada di iPhone dan iPad
+  async pasang() {
+    const t = tawaran; tawaran = null;
+    try { if (t) return await t.prompt(); } catch { /* lanjut ke caranya */ }
+    bukaLembar(lembar.pasang('standalone' in navigator));
+  },
   async unduh() {
     const berkas = new File([csv(k.data)], `dompetkita-${hariIni()}.csv`, {type: 'text/csv'});
     // di HP lewat menu bagikan, soalnya unduhan biasa sering macet di aplikasi yang dipasang di iPhone
