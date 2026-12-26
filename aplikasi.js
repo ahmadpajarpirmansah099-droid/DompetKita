@@ -1,12 +1,12 @@
 // Keadaan aplikasi, sentuhan, dan urutan kerjanya
 import * as db from './data.js';
-import {BAGIAN, NAMA_JENIS, angka, bacaDesimal, bacaDolar, bacaRupiah, cekIsian, csv, dompetAktif, geserBulan, hariIni, namaKembar, pairKurs, saldo, ukuranPip} from './hitung.js';
+import {BAGIAN, NAMA_JENIS, PERSEN, angka, bacaDesimal, bacaDolar, bacaRupiah, cekIsian, cekProp, csv, dompetAktif, geserBulan, hariIni, namaKembar, pairKurs, saldo, ukuranPip} from './hitung.js';
 import {GAMBAR} from './ikon.js';
 import {barisDompet, bentuk, halaman, hasilLot, isiAwas, layarGagal, layarMasuk, layarMemuat, lebarAngka, lembar, menu, rincian, sebut} from './tampilan.js';
 
 const $ = sel => document.querySelector(sel);
 const k = {layar: 'beranda', bulan: '', saring: '', tutupMata: localStorage.getItem('dompetkita-mata') === '1', terakhir: localStorage.getItem('dompetkita-terakhir'), get hariIni() { return hariIni(); }, get kepasang() { return matchMedia('(display-mode:standalone)').matches; }, data: null};
-const dompet = id => k.data.dompet.find(d => d.id === id), transaksi = id => k.data.transaksi.find(x => x.id === id);
+const dompet = id => k.data.dompet.find(d => d.id === id), transaksi = id => k.data.transaksi.find(x => x.id === id), prop = id => k.data.prop_firm.find(p => p.id === id);
 
 // ---------- halaman ----------
 // isinya cuma diganti kalau beda, biar geseran dan fokusnya gak ilang tiap data disegarin
@@ -219,14 +219,14 @@ function rapikan(el) {
 }
 
 // ---------- kalkulator lot ----------
-// dipanggil waktu dibuka dan tiap isinya berubah. Gak ada yang dikirim ke server, isian yang jarang ganti cuma diingat di HP ini
+// dipanggil waktu dibuka dan tiap isinya berubah. Gak ada yang dikirim ke server, pair yang terakhir dipakai cuma diingat di HP ini
 function segarkanLot(f) {
   const pair = f.pair.value, kurs = pairKurs(pair), judulKurs = f.kurs.previousElementSibling, judul = `Harga ${kurs} sekarang`;
-  f.sl.previousElementSibling.textContent = `Stop loss dalam pip (1 pip = ${String(ukuranPip(pair)).replace('.', ',')})`;
+  f.sl.previousElementSibling.textContent = `Stop loss dalam pip (1\xa0pip\xa0=\xa0${String(ukuranPip(pair)).replace('.', ',')})`;  // \xa0: spasi yang gak boleh jadi ganti baris
   if (judulKurs.textContent !== judul) { judulKurs.textContent = judul; f.kurs.value = ''; }  // harga USDCAD jangan sampai kepakai buat USDCHF
   f.kurs.parentElement.hidden = !kurs;
-  f.querySelector('.hasil').innerHTML = hasilLot({pair, akun: bacaRupiah(f.akun.value), risiko: bacaDesimal(f.risiko.value), sl: bacaDolar(f.sl.value), kurs: bacaDesimal(f.kurs.value)});
-  localStorage.setItem('dompetkita-lot', JSON.stringify({pair, akun: f.akun.value, risiko: f.risiko.value}));
+  f.querySelector('.hasil').innerHTML = hasilLot(k, {pair, sl: bacaDolar(f.sl.value), kurs: bacaDesimal(f.kurs.value)});
+  localStorage.setItem('dompetkita-lot', JSON.stringify({pair}));
 }
 
 const kirim = {
@@ -259,6 +259,13 @@ const kirim = {
       await db.simpanTransaksi(x, f.lama);
       k.terakhir = x.dari || x.ke || k.terakhir; localStorage.setItem('dompetkita-terakhir', k.terakhir ?? '');
     }, !baru ? 'Perubahan disimpan' : x.jenis === 'pindah' ? 'Saldo dipindahkan' : `${NAMA_JENIS[x.jenis]} disimpan`);
+  },
+  prop(f) {
+    const d = new FormData(f), x = {id: f.dataset.id, nama: d.get('nama').trim(), saldo: bacaDolar(d.get('saldo'))};
+    for (const n of PERSEN) x[n] = Math.round(bacaDesimal(d.get(n)) * 100) / 100 || null;  // database-nya cuma nyimpan dua angka di belakang koma
+    const kurang = cekProp(x, k.data);
+    if (kurang) return awas(f, kurang.teks, kurang.isian);
+    return simpan(f, () => db.simpanProp(x), `${x.nama} ${f.dataset.baru ? 'ditambahkan' : 'disimpan'}`);
   },
 };
 
@@ -299,7 +306,16 @@ const aksi = {
   hapusDompet({id}) { bukaLembar(lembar.hapusDompet(k, id)); },
   hapusDompetYa({id}) { const d = dompet(id); simpan($('#lembar .kaki'), () => db.hapusDompet(id), `${d.nama} dihapus`, d.pemilik, 'Menghapus…'); },
 
-  lot() { bukaLembar(lembar.lot(JSON.parse(localStorage.getItem('dompetkita-lot') ?? '{}'))); segarkanLot($('#lembar form')); },
+  lot() {
+    bukaLembar(lembar.lot(k, JSON.parse(localStorage.getItem('dompetkita-lot') ?? '{}')));
+    const f = $('#lembar form'); if (f) segarkanLot(f);
+  },
+  prop({id}) { bukaLembar(lembar.prop(k, id)); },
+  hapusProp({id}) {
+    if (prop(id)) return bukaLembar(lembar.hapusProp(k, id));
+    tutupLembar(); pesan('Prop firm-nya udah dihapus dari HP lain.');
+  },
+  hapusPropYa({id}) { simpan($('#lembar .kaki'), () => db.hapusProp(id), 'Prop firm dihapus', '', 'Menghapus…'); },
 
   // tawarannya cuma sekali pakai. Kalau gak ada atau gagal muncul, ditunjukin caranya. 'standalone' cuma ada di iPhone dan iPad
   async pasang() {

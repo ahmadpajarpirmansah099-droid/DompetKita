@@ -43,9 +43,19 @@ function periksa(x) {
 const catat = (x, oleh) => { const baru = {...KOSONG, ...x, oleh, dibuat: new Date().toISOString()}; periksa(baru); jaga(baru); db.transaksi.push(baru); };
 function ubah(lama, x) { const baru = {...lama, ...x}; periksa(baru); jaga(lama, baru); Object.assign(lama, baru); }
 
+const KOLOM_PROP = ['id', 'nama', 'saldo', 'risiko', 'dd_harian', 'dd_total', 'target', 'konsistensi'], kecil = x => x.nama.toLowerCase();
+function simpanProp(x) {
+  const lain = Object.keys(x).find(n => !KOLOM_PROP.includes(n)), persen = n => n > 0 && n <= 100;
+  if (lain) galat(400, 'PGRST204', `Could not find the '${lain}' column of 'prop_firm' in the schema cache`);
+  if (x.nama !== x.nama.trim() || !x.nama || x.nama.length > 30 || !(x.saldo > 0) || !persen(x.risiko) || KOLOM_PROP.slice(4).some(n => x[n] !== null && !persen(x[n])))
+    galat(400, '23514', 'new row for relation "prop_firm" violates check constraint');
+  if (db.prop_firm.some(p => p.id !== x.id && kecil(p) === kecil(x))) galat(409, '23505', 'duplicate key value violates unique constraint "prop_firm_nama"');
+  db.prop_firm = [...db.prop_firm.filter(p => p.id !== x.id), x];
+}
+
 const FUNGSI = {
-  muat: (_, saya) => saya ? {saya, anggota: db.anggota, dompet: db.dompet.toSorted((a, b) => a.nama.toLowerCase() < b.nama.toLowerCase() ? -1 : 1), transaksi: db.transaksi}
-    : {saya: null, anggota: [], dompet: [], transaksi: []},
+  muat: (_, saya) => saya ? {saya, anggota: db.anggota, transaksi: db.transaksi, ...Object.fromEntries(['dompet', 'prop_firm'].map(n => [n, db[n].toSorted((a, b) => kecil(a) < kecil(b) ? -1 : 1)]))}
+    : {saya: null, anggota: [], dompet: [], transaksi: [], prop_firm: []},
   koreksi_saldo({id_dompet, saldo_baru, tanggal}, saya) {
     if (!dompet(id_dompet) || dompet(id_dompet).dihapus) galat(400, 'P0001', 'DOMPET_DIHAPUS');
     const beda = saldo_baru - saldo(db.transaksi, id_dompet);
@@ -77,13 +87,14 @@ function rest(req, url, isi) {
   if (isi && 'oleh' in isi) galat(403, '42501', `permission denied for table ${nama}`);
   if (req.method === 'POST') {
     if (!saya) galat(403, '42501', 'new row violates row-level security policy');
+    if (nama === 'prop_firm') return simpanProp(isi);
     const lama = db.transaksi.find(x => x.id === isi.id);
     if (lama && !/merge-duplicates/.test(req.headers.prefer)) galat(409, '23505', 'duplicate key value violates unique constraint "transaksi_pkey"');
     if (lama) ubah(lama, isi); else catat(isi, saya);
   }
   if (req.method === 'PATCH' && !Object.keys(isi).length) return [];  // sama kayak aslinya
   if (req.method === 'PATCH') ini.forEach(x => nama === 'dompet' ? ubahDompet(x, isi) : ubah(x, isi));
-  if (req.method === 'DELETE') { jaga(...ini); db.transaksi = db.transaksi.filter(x => !ini.includes(x)); }
+  if (req.method === 'DELETE') { if (nama === 'transaksi') jaga(...ini); db[nama] = db[nama].filter(x => !ini.includes(x)); }
   return /return=representation/.test(req.headers.prefer) ? ini : undefined;
 }
 

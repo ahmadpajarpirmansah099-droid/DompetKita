@@ -1,6 +1,6 @@
 // Ngubah keadaan jadi HTML. Gak nyimpan apa-apa dan gak nyentuh halamannya langsung.
 // k = {layar, bulan, saring, tutupMata, terakhir, hariIni, kepasang, data}, isi data-nya dijelasin di hitung.js
-import {BAGIAN, KATEGORI, NAMA_JENIS, PAIR, angka, cekLot, dolar, dompetAktif, dompetAwal, hitungLot, namaKembar, ringkasan, rupiah, saldo, saldoKartu, trading, ukuranPip, urut} from './hitung.js';
+import {BAGIAN, KATEGORI, NAMA_JENIS, PAIR, angka, catatanFirma, cekLot, dolar, dompetAktif, dompetAwal, hitungLot, namaKembar, ringkasan, rupiah, saldo, saldoKartu, trading, ukuranPip, urut} from './hitung.js';
 import {LOGO, SAKU, hias, ikon, seni} from './ikon.js';
 
 const WARNA = {Makan: '#E92221', Belanja: '#03B3F0', Tagihan: '#D4A913', Transport: '#078557', Rumah: '#8B3200', Kesehatan: '#F672BC', Hiburan: '#4A2CD4', Lainnya: '#7F8894'};
@@ -42,6 +42,16 @@ function baris(k, x, {saring, kanan, judul = namaTransaksi(x)} = {}) {
   return `<button class="baris" data-aksi="buka" data-id="${x.id}">${seni(x.kategori?.toLowerCase() ?? (BAGIAN.trading.includes(x.jenis) ? 'trading' : x.jenis))}
     <span class="nama">${judul}</span><span class="uangnya${arah > 0 ? ' plus' : ''}">${arah ? rp(k, arah * x.rp, true) : rp(k, x.rp)}</span>
     <span class="sub">${tempat(k, x)}, ${tgl(x.tgl)}</span>${kanan ? `<span class="sub kanan">${kanan}</span>` : ''}</button>`;
+}
+
+const desimal = (n, maks, min = 0) => n.toLocaleString('id-ID', {minimumFractionDigits: min, maximumFractionDigits: maks});
+const persen = n => n ? desimal(n, 2) + '%' : '–';
+const capProp = p => `<span class="cap trading">${huruf(p.nama)}</span>`;
+function barisProp(k, p) {
+  const {payout, usdPayout} = trading(catatanFirma(k.data.transaksi, p.nama));
+  return `<button class="baris" data-aksi="prop" data-id="${p.id}">${capProp(p)}<span class="nama">${esc(p.nama)}</span><span class="uangnya">${usd(k, p.saldo)}</span>
+    <span class="sub">${payout ? `Payout ${rp(k, payout)}${usdPayout ? ` (${usd(k, usdPayout)})` : ''}` : 'Belum ada payout'}</span><span class="sub kanan">risiko ${persen(p.risiko)}</span>
+    <span class="aturan">${[['DD harian', p.dd_harian], ['DD total', p.dd_total], ['Target', p.target], ['Konsistensi', p.konsistensi]].map(([nama, n]) => `<span>${nama}<b>${persen(n)}</b></span>`).join(' ')}</span></button>`;
 }
 
 // kartu hero: tombol di Beranda, kotak biasa di popup-nya
@@ -118,6 +128,8 @@ export const halaman = {
     <div class="lantai"><div class="dua"><button class="bahaya" data-aksi="catat" data-jenis="deposit">${ikon('keluar')}Deposit</button><button class="utama" data-aksi="catat" data-jenis="payout">${ikon('masuk')}Payout</button></div>
       <button class="kedua" data-aksi="lot">${ikon('kalkulator')}Kalkulator lot</button>
       <section class="kartu dua adu">${[['deposit', deposit, usdDeposit, ' muda'], ['payout', payout, usdPayout, '']].map(([jenis, n, dolarnya, kelas]) => `<div class="kotak"><span class="jenis">Total ${jenis}</span><span class="rp" style="--n:${rp(k, n).length}">${rp(k, n)}</span><span class="usd">${usd(k, dolarnya)}</span><i class="batang${kelas}" style="width:${n / puncak * 100}%"></i></div>`).join('')}</section>
+      <div class="judul"><h2>Daftar prop firm</h2><button class="pil-hijau" data-aksi="prop">Tambah${ikon('plus')}</button></div>
+      <section class="kartu">${k.data.prop_firm.map(p => barisProp(k, p)).join('') || '<p class="kosong">Belum ada prop firm. Tambah akun yang dipunya, nanti lotnya kehitung sendiri.</p>'}</section>
       <section class="kartu"><h2 class="tanya">${ikon('riwayat')}Riwayat trading</h2>${isi.map(x => baris(k, x, {judul: NAMA_JENIS[x.jenis] + (x.firma ? ' ' + esc(x.firma) : ''), kanan: x.usd ? `${usd(k, x.usd)}, kurs ${angka(Math.round(x.rp / x.usd))}` : 'rupiah'})).join('')
         || '<p class="kosong">Belum ada deposit atau payout. Catat yang pertama lewat tombol di atas.</p>'}</section></div>`;
   },
@@ -161,27 +173,41 @@ export const rincian = (k, x, nanti) => !x.rp ? '' : [x.dari, x.ke].filter(Boole
   return `<dt>Saldo ${esc(sebut(k, cari(k, id)))} jadi</dt><dd${s < 0 ? ' class="minus"' : ''}>${rp(k, s)}</dd>`;
 }).join('') + (x.usd ? `<dt>Kurs per dolar</dt><dd data-kurs>${rp(k, Math.round(x.rp / x.usd))}</dd>` : '');
 
-const desimal = (n, maks, min = 0) => n.toLocaleString('id-ID', {minimumFractionDigits: min, maximumFractionDigits: maks});
-// x = isian kalkulator lot
-export function hasilLot(x) {
-  const kurang = cekLot(x);
-  if (kurang) return `<p>${kurang}</p>`;
-  const {lot, rugi, perLot} = hitungLot(x), uangnya = n => '$' + desimal(n, 2);
-  if (!lot) return `<p class="awas">${isiAwas(`Risikonya kekecilan buat stop loss segini. Lot paling kecil (0,01) aja udah rugi ${uangnya(perLot / 100)} kalau kena.`)}</p>`;
-  return `<dl class="rincian"><dt>Lot</dt><dd class="besar">${desimal(lot, 2, 2)}</dd><dt>Rugi kalau kena stop loss</dt><dd>${uangnya(rugi)} (${desimal(rugi / x.akun * 100, 2)}%)</dd>
-    <dt>Stop loss ${desimal(x.sl, 2)} pip</dt><dd>harga gerak ${desimal(x.sl * ukuranPip(x.pair), 5)}</dd></dl>`;
+// lot tiap prop firm. x = {pair, sl, kurs} dari kalkulatornya. Barisnya udah ada sebelum lotnya keluar, biar isiannya gak loncat waktu diketik
+export function hasilLot(k, x) {
+  const kurang = cekLot(x), uangnya = n => usd(k, +n.toFixed(2));
+  return `<p>${kurang ?? `Stop loss ${desimal(x.sl, 2)} pip, harga gerak ${desimal(x.sl * ukuranPip(x.pair), 5)}.`}</p>` + k.data.prop_firm.map(p => {
+    const {lot, rugi, perLot} = kurang ? {} : hitungLot({...x, akun: p.saldo, risiko: p.risiko});
+    const teks = lot === 0 ? `Lot paling kecil (0,01) aja udah rugi ${uangnya(perLot / 100)}, lewat dari risiko ${persen(p.risiko)}.`
+      : lot && [p.dd_harian, p.dd_total].some(n => n && rugi / p.saldo * 100 > n - 1e-6) ? 'Sekali kena stop loss udah nyampe batas DD akun ini.' : '';
+    return `<div class="baris">${capProp(p)}<span class="nama">${esc(p.nama)}</span><span class="uangnya">${lot ? desimal(lot, 2, 2) + '<small> lot</small>' : '–'}</span>
+      <span class="sub">${usd(k, p.saldo)}, risiko ${persen(p.risiko)}</span><span class="sub kanan">${lot ? 'rugi ' + uangnya(rugi) : ''}</span>${teks && `<span class="awas">${isiAwas(teks)}</span>`}</div>`;
+  }).join('');
 }
 
 export const lembar = {
-  // ingat = {pair, akun, risiko} yang terakhir diisi. Tulisan di atas isian stop loss dan harga, juga hasilnya, diisi segarkanLot() di aplikasi.js
-  lot: ({pair, akun = '', risiko = ''}) => `<form data-form="lot" novalidate>${kepala('Kalkulator lot')}<div class="badan"><section class="kartu isi-transaksi">
-      <label class="isian">Pair<select name="pair">${PAIR.map(p => `<option${p === pair ? ' selected' : ''}>${p}</option>`).join('')}</select></label>
-      <div class="dua"><label class="isian">Ukuran akun ($)<input name="akun" inputmode="numeric" autocomplete="off" placeholder="50.000" data-uang value="${esc(akun)}"${akun ? '' : ' data-fokus'}></label>
-        <label class="isian">Risiko (%)<input name="risiko" inputmode="decimal" autocomplete="off" placeholder="1" value="${esc(risiko)}"></label></div>
-      <label class="isian"><span></span><input name="sl" inputmode="decimal" autocomplete="off" placeholder="50"${akun ? ' data-fokus' : ''}></label>
+  // pair = yang terakhir dipakai. Tulisan di atas isian stop loss dan harga, juga hasilnya, diisi segarkanLot() di aplikasi.js
+  lot: (k, {pair}) => !k.data.prop_firm.length ? `${kepala('Kalkulator lot')}<div class="badan"><p>Lotnya dihitung dari saldo dan risiko tiap prop firm. Tambah akunnya dulu, cukup sekali.</p></div>${kaki('<button class="utama" data-aksi="prop">Tambah prop firm</button>')}`
+    : `<form data-form="lot" novalidate>${kepala('Kalkulator lot')}<div class="badan"><section class="kartu isi-transaksi">
+      <div class="dua"><label class="isian"><span></span><input name="sl" inputmode="decimal" autocomplete="off" placeholder="50" data-fokus></label>
+        <label class="isian">Pair<select name="pair">${PAIR.map(p => `<option${p === pair ? ' selected' : ''}>${p}</option>`).join('')}</select></label></div>
       <label class="isian"><span></span><input name="kurs" inputmode="decimal" autocomplete="off"></label></section>
-    <p>Belum termasuk komisi dan spread. Sebelum dipakai beneran, cocokin dulu sekali sama platform trading-nya, soalnya ukuran 1 lot bisa beda tiap prop firm.</p></div>
-    <div class="kaki hasil" aria-live="polite"></div></form>`,
+    <section class="kartu hasil" aria-live="polite"></section>
+    <p>Belum termasuk komisi dan spread. Sebelum dipakai beneran, cocokin dulu sekali sama platform trading-nya, soalnya ukuran 1 lot bisa beda tiap prop firm.</p></div></form>`,
+  // tanpa id = nambah yang baru
+  prop(k, id) {
+    const p = k.data.prop_firm.find(y => y.id === id) ?? {nama: '', risiko: 1};
+    const isian = (judul, nama, contoh, lain = '') => `<label class="isian">${judul}<input name="${nama}" inputmode="decimal" autocomplete="off" placeholder="${contoh}" value="${p[nama] ? desimal(p[nama], 2) : ''}"${lain}></label>`;
+    return `<form data-form="prop"${id ? ` data-id="${id}"` : ''} novalidate>${kepala(id ? `Ubah ${esc(p.nama)}` : 'Tambah prop firm')}<div class="badan"><section class="kartu isi-transaksi">
+      <label class="isian">Nama prop firm<input name="nama" maxlength="30" autocomplete="off" value="${esc(p.nama)}"${id ? '' : ' data-fokus'}></label>
+      <div class="dua">${isian('Saldo ($)', 'saldo', '50.000', id ? ' data-fokus' : '')}${isian('Risiko per trade (%)', 'risiko', '1')}</div>
+      <div class="dua">${isian('Max DD harian (%)', 'dd_harian', '5')}${isian('Max DD total (%)', 'dd_total', '10')}</div>
+      <div class="dua">${isian('Target profit (%)', 'target', '8')}${isian('Konsistensi profit (%)', 'konsistensi', '40')}</div></section>
+      <p>Aturan yang gak ada dikosongin aja. Total payout kehitung sendiri dari catatan Payout yang nama prop firm-nya sama.</p></div>
+      ${kaki(`<button class="utama">${id ? 'Simpan perubahan' : 'Tambah prop firm'}</button>${id ? `<button type="button" class="polos" data-aksi="hapusProp" data-id="${id}">Hapus prop firm</button>` : ''}`)}</form>`;
+  },
+  hapusProp: (k, id) => `${kepala(`Hapus ${esc(k.data.prop_firm.find(y => y.id === id).nama)}?`)}<div class="badan"><p>Akunnya hilang dari daftar dan dari kalkulator lot. Catatan deposit dan payout-nya tetap ada.</p></div>
+    ${kaki(`<button class="bahaya" data-aksi="hapusPropYa" data-id="${id}">Hapus prop firm</button><button class="kedua" data-aksi="tutup">Batal</button>`)}`,
   kartu(k, idAnggota, atur) {
     const a = orang(k, idAnggota);
     return `${kepala(`Dompet ${esc(a.nama)}`)}<div class="badan"><div class="tumpuk">${uang(k, a)}${SAKU}</div>
@@ -224,7 +250,7 @@ export const lembar = {
           : `<fieldset data-bagian="${nama}" aria-label="${label}">${sumber(k, nama, x[nama], trading)}</fieldset>`).join('')}
         ${nominal(x.rp ? angka(x.rp) : '', 'Nominal rupiah')}
         <div class="dua" data-bagian="trading"><label class="isian">Dolar (opsional)<input name="usd" inputmode="decimal" autocomplete="off" placeholder="100" value="${x.usd ? String(x.usd).replace('.', ',') : ''}"></label>
-          <label class="isian">Prop firm (opsional)<input name="firma" maxlength="30" autocomplete="off" value="${esc(x.firma)}"></label></div>
+          <label class="isian">Prop firm (opsional)<input name="firma" maxlength="30" autocomplete="off" list="daftar-prop" value="${esc(x.firma)}"><datalist id="daftar-prop">${k.data.prop_firm.map(p => `<option value="${esc(p.nama)}">`).join('')}</datalist></label></div>
         <dl class="rincian"></dl></section>
       <fieldset class="kartu isi-transaksi" data-bagian="kategori" aria-label="Kategori"><div class="ubin-grid kategori" style="margin:0">${KATEGORI.map(n => `<label class="ubin">${seni(n.toLowerCase())}${n}<input type="radio" name="kategori" value="${n}"${n === x.kategori ? ' checked' : ''}></label>`).join('')}</div></fieldset>
       <div class="selip"><label>${ikon('pesan')}<input name="catatan" maxlength="60" autocomplete="off" placeholder="Buat apa? (opsional)" aria-label="Catatan" value="${esc(x.catatan)}"></label>

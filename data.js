@@ -74,3 +74,7 @@ export async function ubahNama(id, nama) {
   if (!kena.length) throw salah({message: 'DOMPET_DIHAPUS'}, 400);
 }
 export const hapusDompet = id => minta(() => sb.from('dompet').update({dihapus: new Date().toISOString()}).eq('id', id).is('dihapus', null));
+
+// shortcut: semua kolom ditimpa. Kalau dua HP sering ngubah akun yang sama barengan, kirim yang berubah aja kayak simpanTransaksi()
+export const simpanProp = x => minta(() => sb.from('prop_firm').upsert(x, {onConflict: 'id'}));
+export const hapusProp = id => minta(() => sb.from('prop_firm').delete().eq('id', id));

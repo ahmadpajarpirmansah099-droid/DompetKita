@@ -1,8 +1,9 @@
 // Hitungan, tanggal, angka, cek isian, dan salinan data. Gak nyentuh layar, internet, atau simpanan HP.
 //
-// Data      = {saya, anggota: [{id, nama, warna: 'biru' | 'emas'}], dompet: [{id, pemilik, nama, dihapus}], transaksi: [Transaksi]}
+// Data      = {saya, anggota: [{id, nama, warna: 'biru' | 'emas'}], dompet: [{id, pemilik, nama, dihapus}], transaksi: [Transaksi], prop_firm: [PropFirm]}
 // Transaksi = {id, jenis, rp, dari, ke, kategori, tgl: 'YYYY-MM-DD', catatan, usd, firma, oleh, dibuat}
-// kosong    = null buat dari, ke, kategori, usd, dihapus. '' buat catatan dan firma
+// PropFirm  = {id, nama, saldo (dolar), risiko, dd_harian, dd_total, target, konsistensi (persen)}
+// kosong    = null buat dari, ke, kategori, usd, dihapus, dan aturan prop firm yang gak ada. '' buat catatan dan firma
 
 export const KATEGORI = ['Makan', 'Belanja', 'Tagihan', 'Transport', 'Rumah', 'Kesehatan', 'Hiburan', 'Lainnya'];
 export const NAMA_JENIS = {masuk: 'Pemasukan', keluar: 'Pengeluaran', pindah: 'Pindah', koreksi: 'Koreksi', deposit: 'Deposit', payout: 'Payout'};
@@ -73,9 +74,8 @@ export const pairKurs = pair => pair.endsWith('USD') ? '' : 'USD' + pair.slice(3
 const KURS = {USDJPY: [50, 500, '156,25'], USDCAD: [.5, 3, '1,37'], USDCHF: [.3, 3, '0,81']};  // batas wajar buat nangkep koma yang kelewat
 
 // null kalau udah bisa dihitung
-export function cekLot({pair, akun, risiko, sl, kurs}) {
-  if (!akun || !risiko || !sl) return 'Isi ukuran akun, risiko, dan stop loss. Lotnya langsung keluar di sini.';
-  if (risiko > 100) return 'Risikonya paling besar 100%.';
+export function cekLot({pair, sl, kurs}) {
+  if (!sl) return 'Isi stop loss-nya, lotnya langsung keluar.';
   const [min, maks, contoh] = KURS[pairKurs(pair)] ?? [];
   return kurs < min || kurs > maks ? `Isi harga ${pairKurs(pair)} sekarang, misalnya ${contoh}.` : null;
 }
@@ -84,6 +84,24 @@ export function hitungLot({pair, akun, risiko, sl, kurs}) {
   const perLot = sl * ukuranPip(pair) * (pair === 'XAUUSD' ? 100 : 100000) / (pairKurs(pair) ? kurs : 1);
   const lot = Math.floor(akun * risiko / 100 / perLot * 100 + 1e-6) / 100;  // 1e-6: tanpa ini 0,29 bisa kebaca 0,28999
   return {lot, rugi: lot * perLot, perLot};
+}
+
+// ---------- prop firm ----------
+export const PERSEN = ['risiko', 'dd_harian', 'dd_total', 'target', 'konsistensi'];
+const samaNama = (a, b) => a.toLowerCase() === b.toLowerCase();
+// deposit dan payout punya satu prop firm. Dicocokin lewat nama, soalnya cuma itu yang ditulis di catatannya
+export const catatanFirma = (transaksi, nama) => transaksi.filter(x => samaNama(x.firma, nama));
+
+// null kalau udah lengkap. isian = nama kolom yang perlu difokusin
+export function cekProp(x, data) {
+  const lama = data.prop_firm.find(p => p.id === x.id), dipakai = lama && !samaNama(lama.nama, x.nama) ? catatanFirma(data.transaksi, lama.nama).length : 0;
+  if (!x.nama) return {teks: 'Isi nama prop firm-nya dulu.', isian: 'nama'};
+  if (data.prop_firm.some(p => p !== lama && samaNama(p.nama, x.nama))) return {teks: `${x.nama} udah ada di daftar. Pakai nama lain.`, isian: 'nama'};
+  if (dipakai) return {teks: `Nama ${lama.nama} dipakai di ${dipakai} catatan deposit dan payout. Ganti di catatannya dulu.`, isian: 'nama'};
+  if (!x.saldo) return {teks: 'Isi saldo akunnya dulu.', isian: 'saldo'};
+  if (!x.risiko) return {teks: 'Isi risiko per trade-nya dulu, misalnya 1.', isian: 'risiko'};
+  const lewat = PERSEN.find(n => x[n] > 100);
+  return lewat ? {teks: 'Persennya paling besar 100.', isian: lewat} : null;
 }
 
 // ---------- pesan ----------
@@ -103,7 +121,7 @@ export function artiGalat({status, kode, pesan}) {
   if (status === 429) return 'Kebanyakan nyoba. Tunggu sebentar, terus coba lagi.';
   if (status === 401) return 'Sesinya udah habis. Keluar lewat Profil, terus masuk lagi.';
   if (kode === 'invalid_credentials') return 'Email atau password salah.';
-  if (kode === '23505') return 'Nama itu udah ada di kartu ini. Pakai nama lain.';
+  if (kode === '23505') return 'Nama itu udah ada. Pakai nama lain.';
   if (/DOMPET_DIHAPUS/.test(pesan)) return 'Dompetnya udah dihapus dari HP lain.';
   if (/SALDO_BELUM_NOL/.test(pesan)) return 'Dompet itu masih ada saldonya, jadi belum bisa dihapus.';
   return `Gagal, kode ${kode || status}. Coba lagi sebentar lagi.`;

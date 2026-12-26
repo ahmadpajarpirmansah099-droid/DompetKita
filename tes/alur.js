@@ -278,22 +278,54 @@ const tes = {
     await catat('payout', {rp: '5070000', usd: '300', ke: 'ocbc'});
     cek('langkah 6', sama(await S(), [2650000, 450000, 9570000]) && teks('.uang.trading .besar') === '+Rp3.370.000' && teks('.adu') === 'Total depositRp1.700.000$100Total payoutRp5.070.000$300');
     await catat('payout', {rp: '500000', ke: '', firma: 'Prop A'});
-    cek('"Jangan ubah saldo" dan nama prop firm', sama(await S(), [2650000, 450000, 9570000]) && teks('.uang.trading .besar') === '+Rp3.870.000' && /Payout Prop A/.test(teks('#isi .baris')));
+    cek('"Jangan ubah saldo" dan nama prop firm', sama(await S(), [2650000, 450000, 9570000]) && teks('.uang.trading .besar') === '+Rp3.870.000' && baris('Payout Prop A'));
+  },
+
+  async prop() {
+    const ke = async data => { await buka({akun: 'satu', data}); klik('#menu [data-layar=trading]'); };
+    const daftar = () => qa('#isi [data-aksi=prop][data-id]').map(x => teks(x).replace(/ /g, '')), nilai = nama => q(`#lembar [name=${nama}]`).value, galat = () => teks('#lembar .awas');
+    const selesai = () => tunggu(() => tutup() && !q('#isi').inert);
+    await ke(); cek('daftarnya lengkap, payout-nya dari catatan', sama(daftar(), ['PPropA$50.000PayoutRp5.070.000($300)risiko1%DDharian5%DDtotal10%Target8%Konsistensi40%', 'PPropB$5.000Belumadapayoutrisiko1%DDharian–DDtotal8%Target–Konsistensi20%']));
+    klik('#isi [data-aksi=prop]:not([data-id])'); cek('tambah, risikonya udah keisi 1%', teks('#judul') === 'Tambah prop firm' && nilai('risiko') === '1' && w.document.activeElement.name === 'nama');
+    simpan(); const kosong = galat(); isi('nama', 'prop a'); simpan(); const kembar = galat(); isi('nama', '"><img src=x>'); simpan(); const saldonya = galat(); isi('saldo', '25,000.50'); isi('dd_total', '200'); simpan();
+    cek('isian yang kurang atau salah dikasih tau, belum ada yang kekirim', sama([kosong, kembar, saldonya, galat()], ['Isi nama prop firm-nya dulu.', 'prop a udah ada di daftar. Pakai nama lain.', 'Isi saldo akunnya dulu.', 'Persennya paling besar 100.']) && (await server({})).kirim === 0);
+    isi('dd_total', '5,5'); await server({mode: 'catat-lalu-putus'}); simpan(); await tunggu(gagalTapiUtuh); await server({mode: 'normal'}); simpan();
+    cek('balasannya putus terus diulang, tetap satu. Nama aneh tampil apa adanya', await selesai() && await tunggu(() => daftar().length === 3) && daftar()[0] === '""><imgsrc=x>$25.000,5Belumadapayoutrisiko1%DDharian–DDtotal5,5%Target–Konsistensi–' && !q('#isi .baris img'));
+
+    await ke(); klik('#isi [data-id=p1]'); cek('dibuka lagi, isinya sama', sama(['nama', 'saldo', 'risiko', 'dd_harian', 'dd_total', 'target', 'konsistensi'].map(nilai), ['Prop A', '50.000', '1', '5', '10', '8', '40']));
+    isi('saldo', '20000'); isi('risiko', '0.5'); isi('target', ''); simpan(); await selesai(); await tunggu(() => /\$20\.000/.test(daftar()[0])); const target = /Target–/.test(daftar()[0]);
+    klik('[data-aksi=lot]'); isi('sl', '25'); cek('saldo dan risikonya diganti, lotnya ikut', target && teks('#lembar .hasil .uangnya') === '0,40 lot'); klik('#lembar [data-aksi=tutup]'); await selesai();
+    klik('#isi [data-jenis=payout]'); cek('nama prop firm-nya tinggal dipilih', sama([...q('#lembar [name=firma]').list.options].map(x => x.value), ['Prop A', 'Prop B'])); klik('#lembar [data-aksi=tutup]'); await selesai();
+    await catat('payout', {rp: '1650000', usd: '100', ke: 'bca', firma: 'prop b'}); await catat('payout', {rp: '350000', ke: 'bca', firma: 'Prop B'}); cek('payout baru nambah total payout prop firm-nya', await tunggu(() => /PayoutRp2\.000\.000\(\$100\)/.test(daftar()[1])));
+    klik('#isi [data-id=p1]'); isi('nama', 'Prop Z'); simpan(); const terpakai = galat(); isi('nama', 'PROP A'); simpan(); await selesai();
+    cek('nama yang udah kepakai gak bisa lepas dari catatannya', /^Nama Prop A dipakai di 2 catatan/.test(terpakai) && await tunggu(() => /^PPROPA.*PayoutRp5\.070\.000/.test(daftar()[0])));
+    klik('#isi [data-id=p1]'); klik('[data-aksi=hapusProp]'); cek('hapus ditanya dulu', teks('#judul') === 'Hapus PROP A?' && daftar().length === 2); klik('#lembar .bahaya');
+    cek('hilang dari daftar, catatannya tetap ada', await tunggu(() => daftar().length === 1) && baris('Payout Prop A') && (await server({})).data.transaksi.length === 11);
+
+    const tanpa = {...contoh(), prop_firm: []}; await ke(); klik('#isi [data-id=p1]'); await server({data: tanpa}); balik(); await tunggu(() => !daftar().length); klik('[data-aksi=hapusProp]');
+    cek('mau dihapus, ternyata udah dihapus dari HP lain', tutup() && teks('#pesan') === 'Prop firm-nya udah dihapus dari HP lain.');
+    await selesai(); const ajakan = /Belum ada prop firm/.test(teks('#isi')); klik('[data-aksi=lot]'); const isinya = teks('#lembar'); klik('#lembar .utama'); cek('daftarnya kosong, kalkulatornya ngajak nambah dulu', ajakan && /Tambah/.test(isinya) && teks('#judul') === 'Tambah prop firm');
   },
 
   async lot() {
     await buka({akun: 'satu'}); klik('#menu [data-layar=trading]'); klik('[data-aksi=lot]');
-    const hasil = () => teks('#lembar .hasil'), butuhKurs = () => !q('#lembar [name=kurs]').closest('label').hidden, nilai = nama => q(`#lembar [name=${nama}]`).value;
-    cek('kalkulator lot nunggu diisi', /^Isi ukuran akun/.test(hasil()) && nilai('pair') === 'XAUUSD' && !butuhKurs() && /1 pip = 0,1\)/.test(teks('#lembar')));
-    isi('akun', '50000'); isi('risiko', '1'); isi('sl', '50'); cek('lot emas', nilai('akun') === '50.000' && hasil() === 'Lot1,00Rugi kalau kena stop loss$500 (1%) Stop loss 50 pipharga gerak 5');
-    isi('pair', 'GBPJPY'); cek('pair yang ujungnya bukan USD minta harga dolarnya', hasil() === 'Isi harga USDJPY sekarang, misalnya 156,25.' && butuhKurs() && /1 pip = 0,01\)/.test(teks('#lembar')));
-    isi('kurs', '156.250'); cek('lot GBPJPY', hasil() === 'Lot1,56Rugi kalau kena stop loss$499,2 (1%) Stop loss 50 pipharga gerak 0,5');
-    isi('pair', 'USDCAD'); isi('kurs', '1,25'); const cad = hasil(); isi('pair', 'USDCHF'); cek('ganti pair, harga pair yang tadi gak kepakai', /^Lot1,25/.test(cad) && !nilai('kurs') && hasil() === 'Isi harga USDCHF sekarang, misalnya 0,81.');
-    isi('pair', 'EURUSD'); isi('akun', '100'); cek('risikonya kekecilan', !butuhKurs() && hasil() === 'Risikonya kekecilan buat stop loss segini. Lot paling kecil (0,01) aja udah rugi $5 kalau kena.');
-    isi('akun', '25000'); isi('risiko', '0,5'); klik('#lembar [data-aksi=tutup]'); await tunggu(() => !q('#isi').inert); klik('[data-aksi=lot]');
-    cek('pair, akun, dan risikonya diingat, stop loss sama harganya gak', nilai('pair') === 'EURUSD' && nilai('akun') === '25.000' && nilai('risiko') === '0,5' && !nilai('sl') && !nilai('kurs') && w.document.activeElement.name === 'sl');
-    F.style.height = '300px'; cek('keyboard kebuka, isian sama hasilnya tetap kelihatan', await tunggu(() => atas('#lembar [name=sl]') >= 0 && bawah('#lembar [name=sl]') <= atas('#lembar .hasil') && bawah('#lembar .hasil') <= 301)); F.style.height = '640px';
+    // [keterangan, lot tiap prop firm, rugi tiap prop firm]
+    const hasil = () => [teks('#lembar .hasil p'), ...['.uangnya', '.kanan'].map(sel => qa('#lembar .hasil ' + sel).map(teks).join())], butuhKurs = () => !q('#lembar [name=kurs]').closest('label').hidden, nilai = nama => q(`#lembar [name=${nama}]`).value;
+    const tadi = atas('#lembar [name=sl]'); cek('tinggal isi stop loss', sama(hasil(), ['Isi stop loss-nya, lotnya langsung keluar.', '–,–', ',']) && nilai('pair') === 'XAUUSD' && !butuhKurs() && /1 pip = 0,1\)/.test(teks('#lembar')) && w.document.activeElement.name === 'sl');
+    isi('sl', '50'); cek('lot emas tiap prop firm', sama(hasil(), ['Stop loss 50 pip, harga gerak 5.', '1,00 lot,0,10 lot', 'rugi $500,rugi $50']) && !q('#lembar .hasil .awas'));
+    cek('isiannya gak loncat waktu lotnya keluar', atas('#lembar [name=sl]') === tadi);
+    isi('sl', '600'); cek('akunnya kekecilan buat stop loss segitu', sama(hasil().slice(1), ['0,08 lot,–', 'rugi $480,']) && sama(qa('#lembar .hasil .awas').map(teks), ['Lot paling kecil (0,01) aja udah rugi $60, lewat dari risiko 1%.'])); isi('sl', '50');
+    isi('pair', 'GBPJPY'); cek('pair yang ujungnya bukan USD minta harga dolarnya', sama(hasil().slice(0, 2), ['Isi harga USDJPY sekarang, misalnya 156,25.', '–,–']) && butuhKurs() && /1 pip = 0,01\)/.test(teks('#lembar')));
+    isi('kurs', '156.250'); cek('lot GBPJPY', sama(hasil(), ['Stop loss 50 pip, harga gerak 0,5.', '1,56 lot,0,15 lot', 'rugi $499,2,rugi $48']));
+    isi('pair', 'USDCAD'); isi('kurs', '1,25'); const cad = hasil()[1]; isi('pair', 'USDCHF'); cek('ganti pair, harga pair yang tadi gak kepakai', cad === '1,25 lot,0,12 lot' && !nilai('kurs') && hasil()[0] === 'Isi harga USDCHF sekarang, misalnya 0,81.');
+    isi('pair', 'EURUSD'); klik('#lembar [data-aksi=tutup]'); await tunggu(() => !q('#isi').inert); klik('[data-aksi=lot]'); cek('pair-nya diingat, stop loss sama harganya gak', nilai('pair') === 'EURUSD' && !nilai('sl') && !nilai('kurs'));
+    F.style.height = '300px'; isi('sl', '20'); cek('keyboard kebuka, isian sama lot pertama tetap kelihatan', await tunggu(() => atas('#lembar [name=sl]') >= 0 && bawah('#lembar .hasil .uangnya') <= 300)); F.style.height = '640px';
     cek('gak ada yang kekirim ke database', (await server({})).kirim === 0);
+
+    const mepet = contoh(); Object.assign(mepet.prop_firm[0], {dd_harian: 1}); await buka({akun: 'satu', data: mepet}); klik('#menu [data-layar=trading]'); klik('[data-aksi=mata]'); klik('[data-aksi=lot]'); isi('sl', '50');
+    cek('risikonya udah nyampe batas DD, dikasih tau', sama(qa('#lembar .hasil .awas').map(teks), ['Sekali kena stop loss udah nyampe batas DD akun ini.']) && hasil()[1] === '1,00 lot,0,10 lot');
+    cek('saldonya lagi disembunyiin, di kalkulator juga', !/\$\d/.test(teks('#lembar')));
+    isi('sl', '600'); cek('lotnya dibuletin ke bawah sampai ruginya di bawah batas DD, gak dibilang nyampe', hasil()[1] === '0,08 lot,–' && !/batas DD/.test(teks('#lembar')));
   },
 
   async tarik() {

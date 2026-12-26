@@ -9,8 +9,12 @@ const TRANSAKSI = [
   ['2026-12-01', 'keluar', 50000, 'tunai', null, 'a2', {kategori: 'Transport'}],
   ['2026-12-02', 'masuk', 1000000, null, 'ocbc', 'a2'],
   ['2026-12-02', 'pindah', 500000, 'bca', 'ocbc', 'a1'],
-  ['2026-12-02', 'deposit', 1700000, 'bca', null, 'a1', {usd: 100}],
-  ['2026-12-20', 'payout', 5070000, null, 'ocbc', 'a1', {usd: 300}],
+  ['2026-12-02', 'deposit', 1700000, 'bca', null, 'a1', {usd: 100, firma: 'Prop A'}],
+  ['2026-12-20', 'payout', 5070000, null, 'ocbc', 'a1', {usd: 300, firma: 'Prop A'}],
+];
+const PROP = [
+  {id: 'p1', nama: 'Prop A', saldo: 50000, risiko: 1, dd_harian: 5, dd_total: 10, target: 8, konsistensi: 40},
+  {id: 'p2', nama: 'Prop B', saldo: 5000, risiko: 1, dd_harian: null, dd_total: 8, target: null, konsistensi: 20},
 ];
 
 const sampai = jumlah => ({
@@ -19,6 +23,7 @@ const sampai = jumlah => ({
   dompet: DOMPET.map(([id, pemilik, nama]) => ({id, pemilik, nama, dihapus: null})),
   transaksi: TRANSAKSI.slice(0, jumlah).map(([tgl, jenis, rp, dari, ke, oleh, lainnya], i) =>
     ({id: 't' + i, tgl, jenis, rp, dari, ke, oleh, kategori: null, catatan: '', usd: null, firma: '', dibuat: `${tgl}T03:0${i}:00Z`, ...lainnya})),
+  prop_firm: PROP.map(p => ({...p})),
 });
 
 export const contoh = () => sampai(9);
