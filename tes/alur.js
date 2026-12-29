@@ -318,6 +318,24 @@ const tes = {
     await selesai(); const ajakan = /Belum ada prop firm/.test(teks('#isi')); klik('[data-aksi=lot]'); const isinya = teks('#lembar'); klik('#lembar .utama'); cek('daftarnya kosong, kalkulatornya ngajak nambah dulu', ajakan && /Tambah/.test(isinya) && teks('#judul') === 'Tambah prop firm');
   },
 
+  async hasil() {
+    const selesai = () => tunggu(() => tutup() && !q('#isi').inert), simpanHasil = () => klik('#lembar .kaki button'), galat = () => teks('#lembar .awas');
+    const kena = (id, arah) => { klik(`#isi [data-id=${id}]`); klik(`#lembar [data-arah="${arah}"]`); }, akun = async id => { const p = (await server({})).data.prop_firm.find(x => x.id === id); return [p.saldo, p.modal]; };
+    await buka({akun: 'satu'}); klik('#menu [data-layar=trading]'); kena('p1', 1); cek('kena TP, tinggal isi dolarnya', teks('#judul') === 'Prop A kena TP' && w.document.activeElement.name === 'usd');
+    simpanHasil(); cek('kosong, dikasih tau', galat() === 'Isi dolarnya dulu.' && (await server({})).kirim === 0);
+    isi('usd', '1.250,50'); cek('kelihatan dulu bakal jadi berapa', !galat() && teks('#lembar .rincian') === 'Saldo jadi $51.250,5 Profit jadi +$1.250,5 (2,5%) Target profit kurang $2.749,5');
+    F.style.height = '300px'; cek('keyboard kebuka, isian dan tombol simpannya tetap kelihatan', await tunggu(() => atas('#lembar [name=usd]') >= 0 && bawah('#lembar [name=usd]') <= atas('#lembar .kaki') && bawah('#lembar .kaki button') <= 300)); F.style.height = '640px';
+    await server({mode: 'catat-lalu-putus'}); simpanHasil(); await tunggu(gagalTapiUtuh); await server({mode: 'normal'}); balik(); await tunggu(() => /51\.250,5/.test(teks('#isi .baris'))); simpanHasil();
+    cek('balasannya putus terus disimpan lagi, gak kehitung dua kali', await selesai() && sama(await akun('p1'), [51250.5, 50000]) && teks('#pesan') === 'Saldo Prop A udah diganti');
+    klik('#isi [data-id=p1]'); cek('profitnya kelihatan di rinciannya, dolar dan persen', teks('#lembar .uang') === 'Saldo modal awal $50.000 $51.250,5 Profit +$1.250,5 (2,5%)' && /^Target profit 8% \$4\.000 Udah \$1\.250,5 kurang/.test(teks('#lembar .target'))); klik('#lembar [data-aksi=tutup]'); await selesai();
+
+    kena('p2', -1); isi('usd', '100'); const jadi = teks('#lembar .rincian'); simpanHasil(); await selesai();
+    cek('kena SL di akun yang modalnya belum diisi, modalnya ikut kesimpan', jadi === 'Saldo jadi $4.900 Profit jadi −$100 (2%)' && sama(await akun('p2'), [4900, 5000]) && await tunggu(() => /−\$100/.test(teks('#isi [data-id=p2]'))));
+    kena('p2', -1); isi('usd', '4900'); simpanHasil(); cek('rugi yang ngabisin saldo ditolak', galat() === 'Rugi segitu ngabisin saldonya. Kalau akunnya udah mati, hapus dari daftar lewat Ubah.' && sama(await akun('p2'), [4900, 5000])); klik('#lembar [data-aksi=tutup]'); await selesai();
+    klik('[data-aksi=mata]'); kena('p1', 1); isi('usd', '10'); cek('saldonya lagi disembunyiin, di isian hasilnya juga', !/\$\d/.test(teks('#lembar .rincian'))); klik('#lembar [data-aksi=tutup]'); await selesai();
+    klik('#isi [data-id=p1]'); await server({data: {...contoh(), prop_firm: []}}); balik(); await tunggu(() => !q('#isi [data-id=p1]')); klik('#lembar [data-arah="1"]'); cek('mau diisi, ternyata akunnya udah dihapus dari HP lain', tutup() && teks('#pesan') === 'Prop firm-nya udah dihapus dari HP lain.');
+  },
+
   async lot() {
     await buka({akun: 'satu'}); klik('#menu [data-layar=trading]'); klik('[data-aksi=lot]');
     // [keterangan, lot tiap prop firm, rugi tiap prop firm]

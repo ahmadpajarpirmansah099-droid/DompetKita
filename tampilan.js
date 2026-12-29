@@ -49,10 +49,12 @@ const persen = n => n ? desimal(n, 2) + '%' : '–';
 // ukuran akunnya, misalnya 50K, soalnya satu prop firm bisa punya beberapa akun
 const capProp = (k, p) => `<span class="cap trading">${k.tutupMata ? huruf(p.nama) : rinciProp(p).modal.toLocaleString('en', {notation: 'compact'}).replace('.', ',')}</span>`;
 const batang = maju => `<span class="batang"><i${maju < 100 ? '' : ' class="penuh"'} style="width:${maju}%"></i></span>`;
+const naikTurun = (k, n) => `${n > 0 ? '+' : '−'}${usd(k, Math.abs(n))}`;
+const profit = (k, {untung, modal}) => `${naikTurun(k, untung)} (${persen(Math.abs(untung) / modal * 100)})`;
 function barisProp(k, p) {
   const {payout} = trading(catatanFirma(k.data.transaksi, p.nama)), {untung, target, kurang, maju} = rinciProp(p);
   return `<button class="baris" data-aksi="lihatProp" data-id="${p.id}">${capProp(k, p)}<span class="nama">${esc(p.nama)}</span><span class="uangnya">${usd(k, p.saldo)}</span>
-    <span class="sub">${payout ? `Payout ${rp(k, payout)}` : 'Belum ada payout'}</span>${untung ? `<span class="sub kanan ${untung > 0 ? 'plus' : 'minus'}">${untung > 0 ? '+' : '−'}${usd(k, Math.abs(untung))}</span>` : ''}
+    <span class="sub">${payout ? `Payout ${rp(k, payout)}` : 'Belum ada payout'}</span>${untung ? `<span class="sub kanan ${untung > 0 ? 'plus' : 'minus'}">${naikTurun(k, untung)}</span>` : ''}
     ${target ? `<span class="maju"><span>Target <b>${usd(k, target)}</b> (${persen(p.target)})</span> <span${kurang ? `>kurang ${usd(k, kurang)}` : ' class="plus">tercapai'}</span>${batang(maju)}</span>` : ''}</button>`;
 }
 
@@ -146,8 +148,8 @@ export const halaman = {
 };
 
 // ---------- lembar ----------
-const kepala = (judul, kembali) => `<div class="kepala">${kembali ? `<button type="button" class="tombol-ikon" data-aksi="kartu" data-pemilik="${kembali}" aria-label="Kembali">${ikon('kiri')}</button>`
-  : `<button type="button" class="tombol-ikon" data-aksi="tutup" aria-label="Tutup">${ikon('tutup')}</button>`}<h2 id="judul">${judul}</h2></div>`;
+const kepala = (judul, kembali, kanan = '') => `<div class="kepala">${kembali ? `<button type="button" class="tombol-ikon" data-aksi="kartu" data-pemilik="${kembali}" aria-label="Kembali">${ikon('kiri')}</button>`
+  : `<button type="button" class="tombol-ikon" data-aksi="tutup" aria-label="Tutup">${ikon('tutup')}</button>`}<h2 id="judul">${judul}</h2>${kanan}</div>`;
 const kaki = tombol => `<div class="kaki">${awas()}${tombol}</div>`;
 const cap = (k, d) => `<span class="cap ${orang(k, d.pemilik).warna}">${d.nama.length <= 4 ? esc(d.nama) : huruf(d.nama)}</span>`;
 
@@ -175,6 +177,12 @@ export const rincian = (k, x, nanti) => !x.rp ? '' : [x.dari, x.ke].filter(Boole
   return `<dt>Saldo ${esc(sebut(k, cari(k, id)))} jadi</dt><dd${s < 0 ? ' class="minus"' : ''}>${rp(k, s)}</dd>`;
 }).join('') + (x.usd ? `<dt>Kurs per dolar</dt><dd data-kurs>${rp(k, Math.round(x.rp / x.usd))}</dd>` : '');
 
+// p = prop firm-nya kalau hasil tradenya jadi disimpan
+export function rincianHasil(k, p) {
+  const r = rinciProp(p);
+  return `<dt>Saldo jadi</dt> <dd>${usd(k, p.saldo)}</dd> <dt>Profit jadi</dt> <dd class="${r.untung < 0 ? 'minus' : 'plus'}">${r.untung ? profit(k, r) : usd(k, 0)}</dd>${r.target ? ` <dt>Target profit</dt> <dd>${r.kurang ? `kurang ${usd(k, r.kurang)}` : 'tercapai'}</dd>` : ''}`;
+}
+
 // lot tiap prop firm. x = {pair, sl, kurs} dari kalkulatornya. Barisnya udah ada sebelum lotnya keluar, biar isiannya gak loncat waktu diketik
 export function hasilLot(k, x) {
   const kurang = cekLot(x), uangnya = n => usd(k, +n.toFixed(2));
@@ -200,14 +208,18 @@ export const lembar = {
   lihatProp(k, id) {
     const p = k.data.prop_firm.find(y => y.id === id), r = rinciProp(p), {payout, usdPayout} = trading(catatanFirma(k.data.transaksi, p.nama));
     const aturan = (nama, n, dolarnya, dari) => `<dt>${nama}<small>${dari}</small></dt><dd>${n ? `${dolarnya ? usd(k, dolarnya) : ''} <span class="persen">${persen(n)}</span>` : '–'}</dd>`;
-    return `${kepala(esc(p.nama))}<div class="badan"><div class="tumpuk"><div class="uang trading">${hias('trading')}<span class="uang-atas"><b>Saldo</b> <span>modal awal ${usd(k, r.modal)}</span></span> <span class="besar">${usd(k, p.saldo)}</span></div>${SAKU}</div>
+    return `${kepala(esc(p.nama), '', `<button class="pil-hijau" data-aksi="prop" data-id="${id}">Ubah</button>`)}<div class="badan"><div class="tumpuk"><div class="uang trading">${hias('trading')}<span class="uang-atas"><b>Saldo</b> <span>modal awal ${usd(k, r.modal)}</span></span> <span class="besar">${usd(k, p.saldo)}</span>${r.untung ? ` <span>Profit ${profit(k, r)}</span>` : ''}</div>${SAKU}</div>
       ${r.target ? `<section class="kartu target"><h2>Target profit</h2> <span class="persen">${persen(p.target)}</span> <span class="besar">${usd(k, r.target)}</span>${batang(r.maju)}
         <span>${r.untung ? `${r.untung > 0 ? 'Udah' : 'Lagi rugi'} ${usd(k, Math.abs(r.untung))}` : 'Belum ada profit'}</span> <span${r.kurang ? `>kurang ${usd(k, r.kurang)} lagi` : ' class="plus">tercapai'}</span></section>` : ''}
       <dl class="kartu rincian batas">${r.target ? '' : aturan('Target profit', null, null, 'isi lewat Ubah kalau ada')}${aturan('Risiko per trade', p.risiko, r.risiko, 'dari saldo sekarang')}${aturan('Max DD harian', p.dd_harian, r.dd_harian, 'dari modal awal')}${aturan('Max DD total', p.dd_total, r.dd_total, 'dari modal awal')}
         ${aturan('Konsistensi profit', p.konsistensi, r.konsistensi, `per hari, dari ${r.target ? 'target' : 'total untung'}`)}
         <dt>Total payout<small>dari catatan Payout</small></dt><dd>${payout ? rp(k, payout) + (usdPayout ? ` <span class="persen">${usd(k, usdPayout)}</span>` : '') : 'Belum ada'}</dd></dl></div>
-      ${kaki(`<button class="utama" data-aksi="prop" data-id="${id}">Ubah saldo atau aturannya</button>`)}`;
+      ${kaki(`<div class="dua"><button class="bahaya" data-aksi="hasil" data-id="${id}" data-arah="-1">Kena SL</button><button class="utama" data-aksi="hasil" data-id="${id}" data-arah="1">Kena TP</button></div>`)}`;
   },
+  // hasil satu trade. arah 1 = untung, -1 = rugi. Jadinya berapa diisi segarkanHasil() di aplikasi.js
+  hasil: (k, id, arah) => `<form data-form="hasil" data-id="${id}" data-arah="${arah}" novalidate>${kepala(`${esc(k.data.prop_firm.find(y => y.id === id).nama)} kena ${arah > 0 ? 'TP' : 'SL'}`)}<div class="badan"><section class="kartu isi-transaksi">
+      <label class="isian">${arah > 0 ? 'Untung' : 'Rugi'} bersihnya ($)<input name="usd" inputmode="decimal" autocomplete="off" placeholder="50" data-fokus></label><dl class="rincian"></dl></section>
+      <p>Isi yang udah dipotong komisi, sama kayak di platform trading-nya. Salah isi? Betulin saldonya lewat Ubah.</p></div>${kaki(`<button class="${arah > 0 ? 'utama' : 'bahaya'}">Simpan ${arah > 0 ? 'untung' : 'rugi'}</button>`)}</form>`,
   // tanpa id = nambah yang baru
   prop(k, id) {
     const ada = k.data.prop_firm.find(y => y.id === id), p = ada ? {...ada, modal: rinciProp(ada).modal} : {nama: '', risiko: 1};

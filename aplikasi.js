@@ -1,8 +1,8 @@
 // Keadaan aplikasi, sentuhan, dan urutan kerjanya
 import * as db from './data.js';
-import {BAGIAN, NAMA_JENIS, PERSEN, angka, bacaDesimal, bacaDolar, bacaRupiah, cekIsian, cekProp, csv, dompetAktif, geserBulan, hariIni, namaKembar, pairKurs, saldo, ukuranPip} from './hitung.js';
+import {BAGIAN, NAMA_JENIS, PERSEN, angka, bacaDesimal, bacaDolar, bacaRupiah, cekIsian, cekProp, csv, dompetAktif, geserBulan, hariIni, kenaHasil, namaKembar, pairKurs, saldo, ukuranPip} from './hitung.js';
 import {GAMBAR} from './ikon.js';
-import {barisDompet, bentuk, halaman, hasilLot, isiAwas, layarGagal, layarMasuk, layarMemuat, lebarAngka, lembar, menu, rincian, sebut} from './tampilan.js';
+import {barisDompet, bentuk, halaman, hasilLot, isiAwas, layarGagal, layarMasuk, layarMemuat, lebarAngka, lembar, menu, rincian, rincianHasil, sebut} from './tampilan.js';
 
 const $ = sel => document.querySelector(sel);
 const k = {layar: 'beranda', bulan: '', saring: '', tutupMata: localStorage.getItem('dompetkita-mata') === '1', terakhir: localStorage.getItem('dompetkita-terakhir'), get hariIni() { return hariIni(); }, get kepasang() { return matchMedia('(display-mode:standalone)').matches; }, data: null};
@@ -229,6 +229,15 @@ function segarkanLot(f) {
   localStorage.setItem('dompetkita-lot', JSON.stringify({pair}));
 }
 
+// ---------- hasil trade ----------
+// Selalu dihitung dari saldo waktu formnya dibuka (f.lama), jadi disimpan ulang sesudah sinyalnya putus pun gak kehitung dua kali
+// shortcut: cuma saldonya yang keganti, riwayat tiap trade gak ada. Bikin tabel sendiri kalau butuh riwayat atau untung per hari
+const jadiHasil = f => kenaHasil(f.lama, f.dataset.arah * bacaDolar(f.usd.value));
+function segarkanHasil(f) {
+  const p = jadiHasil(f);
+  awas(f, ''); f.querySelector('.rincian').innerHTML = p.saldo === f.lama.saldo ? '' : rincianHasil(k, p);
+}
+
 const kirim = {
   masuk(f) {
     const email = f.email.value.trim(), password = f.password.value;
@@ -266,6 +275,12 @@ const kirim = {
     const kurang = cekProp(x, k.data);
     if (kurang) return awas(f, kurang.teks, kurang.isian);
     return simpan(f, () => db.simpanProp(x), `${x.nama} ${f.dataset.baru ? 'ditambahkan' : 'disimpan'}`);
+  },
+  hasil(f) {
+    const p = jadiHasil(f);
+    if (p.saldo === f.lama.saldo) return awas(f, 'Isi dolarnya dulu.', 'usd');
+    if (p.saldo <= 0) return awas(f, 'Rugi segitu ngabisin saldonya. Kalau akunnya udah mati, hapus dari daftar lewat Ubah.', 'usd');
+    return simpan(f, () => db.simpanProp(p), `Saldo ${p.nama} udah diganti`);
   },
 };
 
@@ -318,6 +333,7 @@ const aksi = {
   },
   lihatProp({id}) { bukaLembar(lembar.lihatProp(k, id)); },
   prop({id}) { if (!id || masihAda(id)) bukaLembar(lembar.prop(k, id)); },
+  hasil({id, arah}) { if (masihAda(id)) { bukaLembar(lembar.hasil(k, id, +arah)); $('#lembar form').lama = {...prop(id)}; } },
   hapusProp({id}) { if (masihAda(id)) bukaLembar(lembar.hapusProp(k, id)); },
   hapusPropYa({id}) { simpan($('#lembar .kaki'), () => db.hapusProp(id), 'Prop firm dihapus', '', 'Menghapus…'); },
 
@@ -356,7 +372,7 @@ $('#hp').addEventListener('submit', e => { e.preventDefault(); kirim[e.target.da
 $('#hp').addEventListener('input', e => {
   const el = e.target, f = el.form;
   if (el.matches('[data-uang]')) rapikan(el);
-  if (el.matches('.orang input')) gantiDompet(el); else if (f?.dataset.form === 'catat') segarkanForm(f); else if (f?.dataset.form === 'lot') segarkanLot(f); else if (f) awas(f, '');
+  if (el.matches('.orang input')) gantiDompet(el); else if (f?.dataset.form === 'catat') segarkanForm(f); else if (f?.dataset.form === 'lot') segarkanLot(f); else if (f?.dataset.form === 'hasil') segarkanHasil(f); else if (f) awas(f, '');
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && naik()) tutupLembar(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && k.data) segarkanData(); });

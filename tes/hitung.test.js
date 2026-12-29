@@ -76,6 +76,11 @@ test('aturan prop firm dalam dolar', () => {
   // dicatat sebelum ada isian modal: dianggap belum naik atau turun. Aturan yang gak ada tetap kosong
   sama(h.rinciProp(contoh().prop_firm[1]), {modal: 5000, untung: 0, risiko: 50, dd_harian: null, dd_total: 400, target: null, konsistensi: null, kurang: null, maju: null});
 });
+test('hasil trade', () => {
+  const [a, b] = contoh().prop_firm, kena = (p, n) => { const {saldo, modal} = h.kenaHasil(p, n); return [saldo, modal]; };
+  // modal yang belum diisi dikunci ke saldo sebelum tradenya. Kalau gak, saldo barunya kebaca sebagai modal dan profitnya jadi 0 terus
+  sama([kena(a, 75.1), kena({...a, saldo: 50075.1}, -50.2), kena(b, -100)], [[50075.1, 50000], [50024.9, 50000], [4900, 5000]]);
+});
 test('tulisan uang', () => sama([h.rupiah(25000), h.rupiah(-50000), h.rupiah(5070000, true), h.rupiah(0, true), h.dolar(100.5)],
   ['Rp25.000', '−Rp50.000', '+Rp5.070.000', 'Rp0', '$100,5']));
 test('dompet', () => {

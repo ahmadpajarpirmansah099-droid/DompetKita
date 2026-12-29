@@ -101,6 +101,8 @@ export function rinciProp(p) {
     konsistensi: bagian(p.konsistensi, target),  // untung sehari paling besar waktu targetnya pas kena
     kurang: target && Math.max(0, sen(target - untung)), maju: target && Math.min(100, Math.max(0, untung / target * 100))};
 }
+// Hasil satu trade dalam dolar, minus kalau rugi. Modal yang belum diisi dikunci ke saldo sebelum tradenya, kalau gak profitnya jadi 0 terus
+export const kenaHasil = (p, n) => ({...p, modal: p.modal ?? p.saldo, saldo: sen(p.saldo + n)});
 
 // null kalau udah lengkap. isian = nama kolom yang perlu difokusin
 export function cekProp(x, data) {
