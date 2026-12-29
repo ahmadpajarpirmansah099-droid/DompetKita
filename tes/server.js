@@ -43,11 +43,11 @@ function periksa(x) {
 const catat = (x, oleh) => { const baru = {...KOSONG, ...x, oleh, dibuat: new Date().toISOString()}; periksa(baru); jaga(baru); db.transaksi.push(baru); };
 function ubah(lama, x) { const baru = {...lama, ...x}; periksa(baru); jaga(lama, baru); Object.assign(lama, baru); }
 
-const KOLOM_PROP = ['id', 'nama', 'saldo', 'risiko', 'dd_harian', 'dd_total', 'target', 'konsistensi'], kecil = x => x.nama.toLowerCase();
+const KOLOM_PROP = ['id', 'nama', 'saldo', 'modal', 'risiko', 'dd_harian', 'dd_total', 'target', 'konsistensi'], kecil = x => x.nama.toLowerCase();
 function simpanProp(x) {
   const lain = Object.keys(x).find(n => !KOLOM_PROP.includes(n)), persen = n => n > 0 && n <= 100;
   if (lain) galat(400, 'PGRST204', `Could not find the '${lain}' column of 'prop_firm' in the schema cache`);
-  if (x.nama !== x.nama.trim() || !x.nama || x.nama.length > 30 || !(x.saldo > 0) || !persen(x.risiko) || KOLOM_PROP.slice(4).some(n => x[n] !== null && !persen(x[n])))
+  if (x.nama !== x.nama.trim() || !x.nama || x.nama.length > 30 || !(x.saldo > 0) || (x.modal != null && !(x.modal > 0)) || !persen(x.risiko) || KOLOM_PROP.slice(5).some(n => x[n] !== null && !persen(x[n])))
     galat(400, '23514', 'new row for relation "prop_firm" violates check constraint');
   if (db.prop_firm.some(p => p.id !== x.id && kecil(p) === kecil(x))) galat(409, '23505', 'duplicate key value violates unique constraint "prop_firm_nama"');
   db.prop_firm = [...db.prop_firm.filter(p => p.id !== x.id), x];

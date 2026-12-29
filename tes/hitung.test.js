@@ -59,12 +59,22 @@ test('isian kalkulator lot', () => {
 });
 test('prop firm', () => {
   const d = contoh(), teks = ubah => h.cekProp({...d.prop_firm[0], ...ubah}, d)?.teks ?? null;
-  sama([{}, {dd_harian: null, dd_total: null, target: null, konsistensi: null}, {nama: ''}, {nama: 'prop b'}, {saldo: 0}, {risiko: null}, {risiko: 101}, {target: 101}].map(teks),
-    [null, null, 'Isi nama prop firm-nya dulu.', 'prop b udah ada di daftar. Pakai nama lain.', 'Isi saldo akunnya dulu.', 'Isi risiko per trade-nya dulu, misalnya 1.', 'Persennya paling besar 100.', 'Persennya paling besar 100.']);
+  sama([{}, {dd_harian: null, dd_total: null, target: null, konsistensi: null}, {nama: ''}, {nama: 'prop b'}, {modal: 0}, {saldo: 0}, {risiko: null}, {risiko: 101}, {target: 101}].map(teks),
+    [null, null, 'Isi nama prop firm-nya dulu.', 'prop b udah ada di daftar. Pakai nama lain.', 'Isi modal awal akunnya dulu.', 'Isi saldo akunnya dulu.', 'Isi risiko per trade-nya dulu, misalnya 1.', 'Persennya paling besar 100.', 'Persennya paling besar 100.']);
   // payout-nya dicocokin lewat nama, jadi nama yang udah kepakai gak boleh lepas dari catatannya
-  sama([{nama: 'PROP A'}, {nama: 'Prop Z'}, {id: 'baru', nama: 'Prop Z'}, {...d.prop_firm[1], nama: 'Prop Z'}].map(teks), [null, 'Nama Prop A dipakai di 2 catatan deposit dan payout. Ganti di catatannya dulu.', null, null]);
+  sama([{nama: 'PROP A'}, {nama: 'Prop Z'}, {id: 'baru', nama: 'Prop Z'}, {...d.prop_firm[1], modal: 5000, nama: 'Prop Z'}].map(teks), [null, 'Nama Prop A dipakai di 2 catatan deposit dan payout. Ganti di catatannya dulu.', null, null]);
   const {deposit, payout, usdPayout} = h.trading(h.catatanFirma(d.transaksi, 'prop a'));
   sama([deposit, payout, usdPayout, h.catatanFirma(d.transaksi, 'Prop B').length], [1700000, 5070000, 300, 0]);
+});
+test('aturan prop firm dalam dolar', () => {
+  const rinci = ubah => h.rinciProp({...contoh().prop_firm[0], ...ubah});
+  // batas dan target dari modal awal, jadi angkanya diam walaupun saldonya udah naik. Cuma risiko yang ikut saldo, sama kayak lotnya
+  sama(rinci({saldo: 51250}), {modal: 50000, untung: 1250, risiko: 512.5, dd_harian: 2500, dd_total: 5000, target: 4000, konsistensi: 1600, kurang: 2750, maju: 31.25});
+  const {untung, risiko, dd_total, kurang, maju} = rinci({saldo: 49000}); sama([untung, risiko, dd_total, kurang, maju], [-1000, 490, 5000, 5000, 0]);
+  sama(['kurang', 'maju'].map(n => rinci({saldo: 54000.5})[n]), [0, 100]);
+  sama(['untung', 'dd_total'].map(n => rinci({modal: 10000, saldo: 10250.3, dd_total: 6.5})[n]), [250.3, 650]);  // sennya gak boleh jadi 250,29999
+  // dicatat sebelum ada isian modal: dianggap belum naik atau turun. Aturan yang gak ada tetap kosong
+  sama(h.rinciProp(contoh().prop_firm[1]), {modal: 5000, untung: 0, risiko: 50, dd_harian: null, dd_total: 400, target: null, konsistensi: null, kurang: null, maju: null});
 });
 test('tulisan uang', () => sama([h.rupiah(25000), h.rupiah(-50000), h.rupiah(5070000, true), h.rupiah(0, true), h.dolar(100.5)],
   ['Rp25.000', '−Rp50.000', '+Rp5.070.000', 'Rp0', '$100,5']));

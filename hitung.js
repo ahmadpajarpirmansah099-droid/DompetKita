@@ -2,8 +2,8 @@
 //
 // Data      = {saya, anggota: [{id, nama, warna: 'biru' | 'emas'}], dompet: [{id, pemilik, nama, dihapus}], transaksi: [Transaksi], prop_firm: [PropFirm]}
 // Transaksi = {id, jenis, rp, dari, ke, kategori, tgl: 'YYYY-MM-DD', catatan, usd, firma, oleh, dibuat}
-// PropFirm  = {id, nama, saldo (dolar), risiko, dd_harian, dd_total, target, konsistensi (persen)}
-// kosong    = null buat dari, ke, kategori, usd, dihapus, dan aturan prop firm yang gak ada. '' buat catatan dan firma
+// PropFirm  = {id, nama, modal, saldo (dolar), risiko, dd_harian, dd_total, target, konsistensi (persen)}
+// kosong    = null buat dari, ke, kategori, usd, dihapus, aturan prop firm yang gak ada, dan modal yang dicatat sebelum ada isiannya. '' buat catatan dan firma
 
 export const KATEGORI = ['Makan', 'Belanja', 'Tagihan', 'Transport', 'Rumah', 'Kesehatan', 'Hiburan', 'Lainnya'];
 export const NAMA_JENIS = {masuk: 'Pemasukan', keluar: 'Pengeluaran', pindah: 'Pindah', koreksi: 'Koreksi', deposit: 'Deposit', payout: 'Payout'};
@@ -92,12 +92,23 @@ const samaNama = (a, b) => a.toLowerCase() === b.toLowerCase();
 // deposit dan payout punya satu prop firm. Dicocokin lewat nama, soalnya cuma itu yang ditulis di catatannya
 export const catatanFirma = (transaksi, nama) => transaksi.filter(x => samaNama(x.firma, nama));
 
+// Aturan satu akun dalam dolar. Prop firm ngitung batas dan target dari modal awal, bukan dari saldo sekarang. Cuma risiko yang ikut saldo, sama kayak lotnya
+const sen = n => Math.round(n * 100) / 100;
+export function rinciProp(p) {
+  const modal = p.modal ?? p.saldo, bagian = (n, dari) => n && dari ? sen(n * dari / 100) : null;
+  const untung = sen(p.saldo - modal), target = bagian(p.target, modal);
+  return {modal, untung, risiko: bagian(p.risiko, p.saldo), dd_harian: bagian(p.dd_harian, modal), dd_total: bagian(p.dd_total, modal), target,
+    konsistensi: bagian(p.konsistensi, target),  // untung sehari paling besar waktu targetnya pas kena
+    kurang: target && Math.max(0, sen(target - untung)), maju: target && Math.min(100, Math.max(0, untung / target * 100))};
+}
+
 // null kalau udah lengkap. isian = nama kolom yang perlu difokusin
 export function cekProp(x, data) {
   const lama = data.prop_firm.find(p => p.id === x.id), dipakai = lama && !samaNama(lama.nama, x.nama) ? catatanFirma(data.transaksi, lama.nama).length : 0;
   if (!x.nama) return {teks: 'Isi nama prop firm-nya dulu.', isian: 'nama'};
   if (data.prop_firm.some(p => p !== lama && samaNama(p.nama, x.nama))) return {teks: `${x.nama} udah ada di daftar. Pakai nama lain.`, isian: 'nama'};
   if (dipakai) return {teks: `Nama ${lama.nama} dipakai di ${dipakai} catatan deposit dan payout. Ganti di catatannya dulu.`, isian: 'nama'};
+  if (!x.modal) return {teks: 'Isi modal awal akunnya dulu.', isian: 'modal'};
   if (!x.saldo) return {teks: 'Isi saldo akunnya dulu.', isian: 'saldo'};
   if (!x.risiko) return {teks: 'Isi risiko per trade-nya dulu, misalnya 1.', isian: 'risiko'};
   const lewat = PERSEN.find(n => x[n] > 100);

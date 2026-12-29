@@ -261,7 +261,7 @@ const kirim = {
     }, !baru ? 'Perubahan disimpan' : x.jenis === 'pindah' ? 'Saldo dipindahkan' : `${NAMA_JENIS[x.jenis]} disimpan`);
   },
   prop(f) {
-    const d = new FormData(f), x = {id: f.dataset.id, nama: d.get('nama').trim(), saldo: bacaDolar(d.get('saldo'))};
+    const d = new FormData(f), modal = bacaDolar(d.get('modal')), x = {id: f.dataset.id, nama: d.get('nama').trim(), modal, saldo: d.get('saldo').trim() ? bacaDolar(d.get('saldo')) : modal};
     for (const n of PERSEN) x[n] = Math.round(bacaDesimal(d.get(n)) * 100) / 100 || null;  // database-nya cuma nyimpan dua angka di belakang koma
     const kurang = cekProp(x, k.data);
     if (kurang) return awas(f, kurang.teks, kurang.isian);
@@ -272,6 +272,12 @@ const kirim = {
 // Android dan laptop nawarin masang aplikasinya. Tawarannya ditahan sampai tombol Download aplikasi dipencet
 let tawaran;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); tawaran = e; });
+
+// lembarnya bisa udah lama kebuka, sementara prop firm-nya dihapus dari HP satunya
+function masihAda(id) {
+  if (prop(id)) return true;
+  tutupLembar(); pesan('Prop firm-nya udah dihapus dari HP lain.');
+}
 
 const aksi = {
   // sambungannya dites dulu. Kalau langsung muat ulang waktu masih putus, yang muncul halaman galat browser
@@ -310,11 +316,9 @@ const aksi = {
     bukaLembar(lembar.lot(k, JSON.parse(localStorage.getItem('dompetkita-lot') ?? '{}')));
     const f = $('#lembar form'); if (f) segarkanLot(f);
   },
-  prop({id}) { bukaLembar(lembar.prop(k, id)); },
-  hapusProp({id}) {
-    if (prop(id)) return bukaLembar(lembar.hapusProp(k, id));
-    tutupLembar(); pesan('Prop firm-nya udah dihapus dari HP lain.');
-  },
+  lihatProp({id}) { bukaLembar(lembar.lihatProp(k, id)); },
+  prop({id}) { if (!id || masihAda(id)) bukaLembar(lembar.prop(k, id)); },
+  hapusProp({id}) { if (masihAda(id)) bukaLembar(lembar.hapusProp(k, id)); },
   hapusPropYa({id}) { simpan($('#lembar .kaki'), () => db.hapusProp(id), 'Prop firm dihapus', '', 'Menghapus…'); },
 
   // tawarannya cuma sekali pakai. Kalau gak ada atau gagal muncul, ditunjukin caranya. 'standalone' cuma ada di iPhone dan iPad

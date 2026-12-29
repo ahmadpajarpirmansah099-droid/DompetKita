@@ -13,8 +13,8 @@ const TRANSAKSI = [
   ['2026-12-20', 'payout', 5070000, null, 'ocbc', 'a1', {usd: 300, firma: 'Prop A'}],
 ];
 const PROP = [
-  {id: 'p1', nama: 'Prop A', saldo: 50000, risiko: 1, dd_harian: 5, dd_total: 10, target: 8, konsistensi: 40},
-  {id: 'p2', nama: 'Prop B', saldo: 5000, risiko: 1, dd_harian: null, dd_total: 8, target: null, konsistensi: 20},
+  {id: 'p1', nama: 'Prop A', saldo: 50000, modal: 50000, risiko: 1, dd_harian: 5, dd_total: 10, target: 8, konsistensi: 40},
+  {id: 'p2', nama: 'Prop B', saldo: 5000, modal: null, risiko: 1, dd_harian: null, dd_total: 8, target: null, konsistensi: 20},  // dicatat sebelum ada isian modal
 ];
 
 const sampai = jumlah => ({

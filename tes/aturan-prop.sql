@@ -1,6 +1,6 @@
 -- Tes aturan tabel prop_firm. Beda sama aturan.sql, yang ini boleh dijalanin waktu database-nya udah ada isinya: bloknya selalu
 -- diakhiri galat, jadi semua yang dikerjain di dalamnya batal sendiri. Lolos kalau galatnya bilang "HASIL n dari n lolos."
--- Kalau 02-prop-firm.sql ditempel di atasnya dan dikirim barengan, pemasangannya ikut batal. Jadi bisa dicoba dulu sebelum dipasang beneran.
+-- Kalau berkas database yang belum dipasang ditempel di atasnya dan dikirim barengan, pemasangannya ikut batal. Jadi bisa dicoba dulu sebelum dipasang beneran.
 -- S anggota yang udah ada, X akun yang gak terdaftar. Cuma nyentuh prop_firm, catatan lainnya cuma dihitung.
 do $tes$
 declare
@@ -23,6 +23,11 @@ begin
   perform pg_temp.coba('S kirim id yang sama', s, $$insert into public.prop_firm (id, nama, saldo, risiko, dd_harian, dd_total, target, konsistensi) values (md5('p1')::uuid, 'Tes Aturan', 45000.5, 0.75, 5, 10, 8, 40)
     on conflict (id) do update set id = excluded.id, nama = excluded.nama, saldo = excluded.saldo, risiko = excluded.risiko, dd_harian = excluded.dd_harian, dd_total = excluded.dd_total, target = excluded.target, konsistensi = excluded.konsistensi returning saldo$$, '45000.50');
   perform pg_temp.coba('tetap satu, dan muat() ikut bawa', s, $$select string_agg(concat_ws('|', p->>'saldo', p->>'risiko', p->>'dd_harian', p->>'target'), ';') from json_array_elements(public.muat()->'prop_firm') p where p->>'nama' = 'Tes Aturan'$$, '45000.50|0.75|5.00|8.00');
+  -- modal: 03-modal-prop-firm.sql. Yang nyimpan tanpa modal itu aplikasi versi lama yang masih kebuka di HP
+  perform pg_temp.coba('modalnya kosong kalau gak diisi, dan ikut di muat()', s, $$select string_agg(coalesce(p->>'modal', 'kosong'), ';') from json_array_elements(public.muat()->'prop_firm') p where p->>'nama' = 'Tes Aturan'$$, 'kosong');
+  perform pg_temp.coba('modal 0', s, $$update public.prop_firm set modal = 0 where id = md5('p1')::uuid$$, '23514%');
+  perform pg_temp.coba('S isi modal', s, $$insert into public.prop_firm (id, nama, saldo, modal, risiko) values (md5('p1')::uuid, 'Tes Aturan', 45000.5, 50000, 0.75) on conflict (id) do update set modal = excluded.modal returning modal$$, '50000.00');
+  perform pg_temp.coba('aplikasi versi lama nyimpan lagi, modalnya gak ilang', s, $$insert into public.prop_firm (id, nama, saldo, risiko) values (md5('p1')::uuid, 'Tes Aturan', 46000, 0.75) on conflict (id) do update set saldo = excluded.saldo returning modal$$, '50000.00');
   perform pg_temp.coba('isi muat() yang lama tetap', s, $$select concat_ws('|', m->>'saya' is not null, json_array_length(m->'anggota') = (select count(*) from public.anggota), json_array_length(m->'dompet') = (select count(*) from public.dompet), json_array_length(m->'transaksi') = (select count(*) from public.transaksi)) from (select public.muat() m) q$$, 't|t|t|t');
 
   perform pg_temp.coba('nama kembar ditolak', s, $$insert into public.prop_firm (id, nama, saldo, risiko) values (md5('p2')::uuid, 'TES aturan', 1000, 1)$$, '23505%');

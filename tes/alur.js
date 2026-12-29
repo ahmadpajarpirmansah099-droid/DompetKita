@@ -276,34 +276,45 @@ const tes = {
     const mulai = performance.now(); klik('#lembar [data-aksi=tutup]'); await tunggu(() => !q('#isi').inert); cek('ketukan kedua gak nyasar ke tombol di bawahnya', performance.now() - mulai > 250);
     await catat('deposit', {rp: '1700000', usd: '100', dari: 'bca'}); cek('langkah 5', sama(await S(), [2650000, 450000, 4500000]) && teks('.uang.trading .besar') === '−Rp1.700.000');
     await catat('payout', {rp: '5070000', usd: '300', ke: 'ocbc'});
-    cek('langkah 6', sama(await S(), [2650000, 450000, 9570000]) && teks('.uang.trading .besar') === '+Rp3.370.000' && teks('.adu') === 'Total depositRp1.700.000$100Total payoutRp5.070.000$300');
-    await catat('payout', {rp: '500000', ke: '', firma: 'Prop A'});
-    cek('"Jangan ubah saldo" dan nama prop firm', sama(await S(), [2650000, 450000, 9570000]) && teks('.uang.trading .besar') === '+Rp3.870.000' && baris('Payout Prop A'));
+    cek('langkah 6', sama(await S(), [2650000, 450000, 9570000]) && teks('.uang.trading .besar') === '+Rp3.370.000' && teks('.adu') === 'Total deposit $100 Rp1.700.000 Total payout $300 Rp5.070.000');
+    await catat('payout', {rp: '500000', ke: '', firma: 'Prop A'}); const catatan = qa('#isi [data-aksi=buka]').map(teks);
+    cek('"Jangan ubah saldo" dan nama prop firm', sama(await S(), [2650000, 450000, 9570000]) && teks('.uang.trading .besar') === '+Rp3.870.000' && catatan[0] === 'Prop A+Rp500.000 Saldo gak diubah, 23 Des payout');
+    cek('tanpa nama prop firm, judulnya jenisnya', catatan[1] === 'Payout+Rp5.070.000 OCBC, 23 Des payout $300' && catatan[2] === 'Deposit−Rp1.700.000 BCA, 23 Des deposit $100');
   },
 
   async prop() {
     const ke = async data => { await buka({akun: 'satu', data}); klik('#menu [data-layar=trading]'); };
-    const daftar = () => qa('#isi [data-aksi=prop][data-id]').map(x => teks(x).replace(/ /g, '')), nilai = nama => q(`#lembar [name=${nama}]`).value, galat = () => teks('#lembar .awas');
-    const selesai = () => tunggu(() => tutup() && !q('#isi').inert);
-    await ke(); cek('daftarnya lengkap, payout-nya dari catatan', sama(daftar(), ['PPropA$50.000PayoutRp5.070.000($300)risiko1%DDharian5%DDtotal10%Target8%Konsistensi40%', 'PPropB$5.000Belumadapayoutrisiko1%DDharian–DDtotal8%Target–Konsistensi20%']));
-    klik('#isi [data-aksi=prop]:not([data-id])'); cek('tambah, risikonya udah keisi 1%', teks('#judul') === 'Tambah prop firm' && nilai('risiko') === '1' && w.document.activeElement.name === 'nama');
-    simpan(); const kosong = galat(); isi('nama', 'prop a'); simpan(); const kembar = galat(); isi('nama', '"><img src=x>'); simpan(); const saldonya = galat(); isi('saldo', '25,000.50'); isi('dd_total', '200'); simpan();
-    cek('isian yang kurang atau salah dikasih tau, belum ada yang kekirim', sama([kosong, kembar, saldonya, galat()], ['Isi nama prop firm-nya dulu.', 'prop a udah ada di daftar. Pakai nama lain.', 'Isi saldo akunnya dulu.', 'Persennya paling besar 100.']) && (await server({})).kirim === 0);
+    const daftar = () => qa('#isi [data-aksi=lihatProp]').map(x => teks(x).replace(/ /g, '')), nilai = nama => q(`#lembar [name=${nama}]`).value, galat = () => teks('#lembar .awas');
+    const selesai = () => tunggu(() => tutup() && !q('#isi').inert), rinci = () => qa('#lembar dd').map(teks), ubah = id => { klik(`#isi [data-id=${id}]`); klik('#lembar [data-aksi=prop]'); };
+    await ke(); cek('daftarnya ringkas: saldo, payout dari catatan, dan target yang kurang', sama(daftar(), ['50KPropA$50.000PayoutRp5.070.000Target$4.000(8%)kurang$4.000', '5KPropB$5.000Belumadapayout']));
+    klik('#isi [data-id=p1]'); cek('dipencet, tiap aturannya ada dolar dan persennya', teks('#judul') === 'Prop A' && teks('#lembar .target') === 'Target profit 8% $4.000 Belum ada profit kurang $4.000 lagi' && sama(rinci(), ['$500 1%', '$2.500 5%', '$5.000 10%', '$1.600 40%', 'Rp5.070.000 $300']));
+    klik('#lembar [data-aksi=tutup]'); await selesai(); klik('#isi [data-id=p2]'); cek('aturan yang gak ada ditulis strip', !q('#lembar .target') && sama(rinci(), ['–', '$50 1%', '–', '$400 8%', '20%', 'Belum ada']));
+    klik('#lembar [data-aksi=prop]'); cek('dicatat sebelum ada isian modal, modalnya keisi dari saldonya', teks('#judul') === 'Ubah Prop B' && nilai('modal') === '5.000' && w.document.activeElement.name === 'saldo'); klik('#lembar [data-aksi=tutup]'); await selesai();
+    klik('[data-aksi=mata]'); klik('#isi [data-id=p1]'); cek('saldonya lagi disembunyiin, di rinciannya juga', !/(Rp|\$)\d/.test(teks('#lembar')) && !/50K|\$\d/.test(teks('#isi'))); klik('#lembar [data-aksi=tutup]'); await selesai(); klik('[data-aksi=mata]');
+
+    klik('#isi [data-aksi=prop]'); cek('tambah, risikonya udah keisi 1%', teks('#judul') === 'Tambah prop firm' && nilai('risiko') === '1' && w.document.activeElement.name === 'nama');
+    simpan(); const kosong = galat(); isi('nama', 'prop a'); simpan(); const kembar = galat(); isi('nama', '"><img src=x>'); simpan(); const modalnya = galat(); isi('modal', '25,000.50'); isi('saldo', '0'); simpan(); const nol = galat(); isi('saldo', ''); isi('dd_total', '200'); simpan();
+    cek('isian yang kurang atau salah dikasih tau, belum ada yang kekirim', sama([kosong, kembar, modalnya, nol, galat()], ['Isi nama prop firm-nya dulu.', 'prop a udah ada di daftar. Pakai nama lain.', 'Isi modal awal akunnya dulu.', 'Isi saldo akunnya dulu.', 'Persennya paling besar 100.']) && (await server({})).kirim === 0);
     isi('dd_total', '5,5'); await server({mode: 'catat-lalu-putus'}); simpan(); await tunggu(gagalTapiUtuh); await server({mode: 'normal'}); simpan();
-    cek('balasannya putus terus diulang, tetap satu. Nama aneh tampil apa adanya', await selesai() && await tunggu(() => daftar().length === 3) && daftar()[0] === '""><imgsrc=x>$25.000,5Belumadapayoutrisiko1%DDharian–DDtotal5,5%Target–Konsistensi–' && !q('#isi .baris img'));
+    cek('balasannya putus terus diulang, tetap satu. Nama aneh tampil apa adanya', await selesai() && await tunggu(() => daftar().length === 3) && daftar()[0] === '25K"><imgsrc=x>$25.000,5Belumadapayout' && !q('#isi .baris img'));
+    klik('#isi [data-aksi=lihatProp]'); cek('saldo dikosongin = masih sama kayak modalnya, namanya aman juga di rinciannya', teks('#judul') === '"><img src=x>' && teks('#lembar .uang') === 'Saldo modal awal $25.000,5 $25.000,5' && !q('#lembar img'));
 
-    await ke(); klik('#isi [data-id=p1]'); cek('dibuka lagi, isinya sama', sama(['nama', 'saldo', 'risiko', 'dd_harian', 'dd_total', 'target', 'konsistensi'].map(nilai), ['Prop A', '50.000', '1', '5', '10', '8', '40']));
-    isi('saldo', '20000'); isi('risiko', '0.5'); isi('target', ''); simpan(); await selesai(); await tunggu(() => /\$20\.000/.test(daftar()[0])); const target = /Target–/.test(daftar()[0]);
-    klik('[data-aksi=lot]'); isi('sl', '25'); cek('saldo dan risikonya diganti, lotnya ikut', target && teks('#lembar .hasil .uangnya') === '0,40 lot'); klik('#lembar [data-aksi=tutup]'); await selesai();
+    await ke(); ubah('p1'); cek('dibuka lagi, isinya sama', sama(['nama', 'modal', 'saldo', 'risiko', 'dd_harian', 'dd_total', 'target', 'konsistensi'].map(nilai), ['Prop A', '50.000', '50.000', '1', '5', '10', '8', '40']));
+    isi('saldo', '51250'); simpan(); await selesai(); await tunggu(() => /51\.250/.test(daftar()[0])); cek('saldonya naik, targetnya maju', daftar()[0] === '50KPropA$51.250PayoutRp5.070.000+$1.250Target$4.000(8%)kurang$2.750' && q('#isi .batang i').style.width === '31.25%');
+    klik('#isi [data-id=p1]'); cek('batasnya tetap dari modal awal, risikonya ikut saldo', /^Target profit 8% \$4\.000 Udah \$1\.250 kurang \$2\.750 lagi$/.test(teks('#lembar .target')) && sama(rinci().slice(0, 3), ['$512,5 1%', '$2.500 5%', '$5.000 10%']));
+    klik('#lembar [data-aksi=prop]'); isi('saldo', '54000'); simpan(); await selesai(); cek('targetnya tercapai', await tunggu(() => /Target\$4\.000\(8%\)tercapai$/.test(daftar()[0])) && q('#isi .batang i').className === 'penuh');
+    ubah('p1'); isi('saldo', '20000'); isi('risiko', '0.5'); isi('target', ''); simpan(); await selesai(); await tunggu(() => /\$20\.000/.test(daftar()[0])); const target = daftar()[0];
+    klik('[data-aksi=lot]'); isi('sl', '25'); cek('saldo dan risikonya diganti, lotnya ikut', target === '50KPropA$20.000PayoutRp5.070.000−$30.000' && teks('#lembar .hasil .uangnya') === '0,40 lot'); klik('#lembar [data-aksi=tutup]'); await selesai();
     klik('#isi [data-jenis=payout]'); cek('nama prop firm-nya tinggal dipilih', sama([...q('#lembar [name=firma]').list.options].map(x => x.value), ['Prop A', 'Prop B'])); klik('#lembar [data-aksi=tutup]'); await selesai();
-    await catat('payout', {rp: '1650000', usd: '100', ke: 'bca', firma: 'prop b'}); await catat('payout', {rp: '350000', ke: 'bca', firma: 'Prop B'}); cek('payout baru nambah total payout prop firm-nya', await tunggu(() => /PayoutRp2\.000\.000\(\$100\)/.test(daftar()[1])));
-    klik('#isi [data-id=p1]'); isi('nama', 'Prop Z'); simpan(); const terpakai = galat(); isi('nama', 'PROP A'); simpan(); await selesai();
-    cek('nama yang udah kepakai gak bisa lepas dari catatannya', /^Nama Prop A dipakai di 2 catatan/.test(terpakai) && await tunggu(() => /^PPROPA.*PayoutRp5\.070\.000/.test(daftar()[0])));
-    klik('#isi [data-id=p1]'); klik('[data-aksi=hapusProp]'); cek('hapus ditanya dulu', teks('#judul') === 'Hapus PROP A?' && daftar().length === 2); klik('#lembar .bahaya');
-    cek('hilang dari daftar, catatannya tetap ada', await tunggu(() => daftar().length === 1) && baris('Payout Prop A') && (await server({})).data.transaksi.length === 11);
+    await catat('payout', {rp: '1650000', usd: '100', ke: 'bca', firma: 'prop b'}); await catat('payout', {rp: '350000', ke: 'bca', firma: 'Prop B'}); cek('payout baru nambah total payout prop firm-nya', await tunggu(() => /PayoutRp2\.000\.000$/.test(daftar()[1])));
+    ubah('p1'); isi('nama', 'Prop Z'); simpan(); const terpakai = galat(); isi('nama', 'PROP A'); simpan(); await selesai();
+    cek('nama yang udah kepakai gak bisa lepas dari catatannya', /^Nama Prop A dipakai di 2 catatan/.test(terpakai) && await tunggu(() => /^50KPROPA.*PayoutRp5\.070\.000/.test(daftar()[0])));
+    ubah('p1'); klik('[data-aksi=hapusProp]'); cek('hapus ditanya dulu', teks('#judul') === 'Hapus PROP A?' && daftar().length === 2); klik('#lembar .bahaya');
+    cek('hilang dari daftar, catatannya tetap ada', await tunggu(() => daftar().length === 1) && qa('#isi [data-aksi=buka]').some(x => /^Prop A.*payout/.test(teks(x))) && (await server({})).data.transaksi.length === 11);
 
-    const tanpa = {...contoh(), prop_firm: []}; await ke(); klik('#isi [data-id=p1]'); await server({data: tanpa}); balik(); await tunggu(() => !daftar().length); klik('[data-aksi=hapusProp]');
-    cek('mau dihapus, ternyata udah dihapus dari HP lain', tutup() && teks('#pesan') === 'Prop firm-nya udah dihapus dari HP lain.');
+    const tanpa = {...contoh(), prop_firm: []}, hilang = () => tutup() && teks('#pesan') === 'Prop firm-nya udah dihapus dari HP lain.';
+    await ke(); klik('#isi [data-id=p1]'); await server({data: tanpa}); balik(); await tunggu(() => !daftar().length); klik('#lembar [data-aksi=prop]'); cek('mau diubah, ternyata udah dihapus dari HP lain', hilang());
+    await ke(); ubah('p1'); await server({data: tanpa}); balik(); await tunggu(() => !daftar().length); klik('[data-aksi=hapusProp]'); cek('mau dihapus, ternyata udah dihapus dari HP lain', hilang());
     await selesai(); const ajakan = /Belum ada prop firm/.test(teks('#isi')); klik('[data-aksi=lot]'); const isinya = teks('#lembar'); klik('#lembar .utama'); cek('daftarnya kosong, kalkulatornya ngajak nambah dulu', ajakan && /Tambah/.test(isinya) && teks('#judul') === 'Tambah prop firm');
   },
 
@@ -326,6 +337,8 @@ const tes = {
     cek('risikonya udah nyampe batas DD, dikasih tau', sama(qa('#lembar .hasil .awas').map(teks), ['Sekali kena stop loss udah nyampe batas DD akun ini.']) && hasil()[1] === '1,00 lot,0,10 lot');
     cek('saldonya lagi disembunyiin, di kalkulator juga', !/\$\d/.test(teks('#lembar')));
     isi('sl', '600'); cek('lotnya dibuletin ke bawah sampai ruginya di bawah batas DD, gak dibilang nyampe', hasil()[1] === '0,08 lot,–' && !/batas DD/.test(teks('#lembar')));
+    const naik = contoh(); Object.assign(naik.prop_firm[0], {saldo: 60000, dd_harian: 1.1}); await buka({akun: 'satu', data: naik}); klik('#menu [data-layar=trading]'); klik('[data-aksi=lot]'); isi('sl', '50');
+    cek('batas DD-nya dari modal awal, bukan dari saldo yang udah naik', hasil()[2] === 'rugi $600,rugi $50' && qa('#lembar .hasil .awas').length === 1);
   },
 
   async tarik() {
